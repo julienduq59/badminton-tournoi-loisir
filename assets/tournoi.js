@@ -397,6 +397,14 @@
     return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '');
   }
 
+  // Gagnants contre gagnants, tous les matchs joués : continuer avec un match de plus par équipe.
+  function boutonMatchEnPlus() {
+    if (!BT.estSuisse(t) || t.finale) return '';
+    const R = Number(t.reglages.matchsSuisse) || 1;
+    if (R >= t.equipes.filter((e) => !e.abandon).length - 1) return '';
+    return '<button type="button" class="bouton" data-action="match-en-plus">Un match de plus par équipe (' + (R + 1) + ' au total)</button>';
+  }
+
   // Gagnants contre gagnants : les deux équipes libres que l'organisateur peut faire jouer quand même.
   let paireSuisse = null;
   const texteVictoires = (v) => String(v).replace('.', ',') + ' victoire' + (v > 1 ? 's' : '');
@@ -669,7 +677,7 @@
         + '<p>Voici les équipes qualifiées pour la phase finale, de la tête de série 1 à ' + q.length + '. Vérifie le classement avant de lancer.</p>'
         + '<ol class="liste-qualifies">' + q.map((x) => '<li>' + esc(x.equipe.nom)
           + (x.poule != null ? ' <small>' + BT.nomPoule(x.poule) + ', ' + (x.place === 1 ? '1re' : x.place + 'e') + '</small>' : '') + '</li>').join('') + '</ol>'
-        + '<div class="actions"><button type="button" class="bouton accent grand" data-action="lancer-finale">Lancer la phase finale</button>'
+        + '<div class="actions"><button type="button" class="bouton accent grand" data-action="lancer-finale">Lancer la phase finale</button>' + boutonMatchEnPlus()
         + '<button type="button" class="bouton" data-action="onglet" data-cible="classement">Voir le classement</button></div></div>';
     }
     if (st === 'termine') {
@@ -682,7 +690,8 @@
         texte = 'En tête des poules : ' + BT.listePoules(t).map((p) => esc((BT.classement(t, p.numero)[0] || { equipe: { nom: '' } }).equipe.nom) + ' (' + p.nom + ')').join(', ') + '.';
       }
       h += '<div class="carte"><h2>Tournoi terminé</h2><p>' + texte + '</p>'
-        + '<button type="button" class="bouton principal" data-action="onglet" data-cible="classement">Voir le classement</button></div>';
+        + (boutonMatchEnPlus() ? '<p class="note">Il reste du temps ? Ajoute un match à chaque équipe : les gagnants rejouent contre les gagnants.</p>' : '')
+        + '<div class="actions"><button type="button" class="bouton principal" data-action="onglet" data-cible="classement">Voir le classement</button>' + boutonMatchEnPlus() + '</div></div>';
     } else {
       h += '<div class="titre-actions"><h2>Sur les terrains</h2>'
         + '<div class="terrains-ouverts"><span>Terrains ouverts</span><div class="filtres" role="group" aria-label="Ouvrir ou fermer un terrain">'
@@ -2109,6 +2118,17 @@
     switch (el.dataset.action) {
       case 'onglet':
         changerOnglet(el.dataset.cible);
+        break;
+      case 'match-en-plus':
+        agir((tt) => {
+          if (!BT.estSuisse(tt) || tt.finale) return false;
+          const R = (Number(tt.reglages.matchsSuisse) || 1) + 1;
+          if (R > tt.equipes.filter((e) => !e.abandon).length - 1) return false;
+          tt.reglages.matchsSuisse = R;
+          BT.apparierSuisse(tt);
+          if (BT.appelAutoActif(tt)) BT.remplirTerrains(tt);
+          return true;
+        }).then(() => toast('Un match de plus pour chaque équipe : les nouveaux matchs sont lancés.'));
         break;
       case 'choisir-match':
         ouvrirChoixMatch(el.dataset.equipe);
