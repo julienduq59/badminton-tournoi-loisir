@@ -446,7 +446,7 @@
   // « Match 12, terrain 3. Les Volants contre Les Smashs. », avec la catégorie si le tournoi en mélange
   // plusieurs (« Match 12, en simple, … ») ; en phase finale, le nom du tour.
   function texteAppel(m) {
-    const categorie = m.phase === 'finale' || BT.categoriesJouees(t.reglages).length < 2 ? '' : BT.categorieMatch(t, m);
+    const categorie = m.phase === 'finale' || new Set(t.matchs.map((x) => x.categorie)).size < 2 ? '' : BT.categorieMatch(t, m);
     return (m.phase === 'finale' ? BT.etiquetteMatch(t, m) : 'Match ' + BT.numero(t, m))
       + (categorie ? ', en ' + categorie.toLowerCase() : '')
       + ', terrain ' + m.terrain + '. ' + BT.nomEquipe(t, m.a) + ' contre ' + BT.nomEquipe(t, m.b) + '.';

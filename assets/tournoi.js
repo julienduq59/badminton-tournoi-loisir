@@ -402,7 +402,10 @@
     if (!BT.estSuisse(t) || t.finale) return '';
     const R = Number(t.reglages.matchsSuisse) || 1;
     if (R >= t.equipes.filter((e) => !e.abandon).length - 1) return '';
-    return '<button type="button" class="bouton" data-action="match-en-plus">Un match de plus par équipe (' + (R + 1) + ' au total)</button>';
+    const actuelle = t.reglages.categorieSuisse || 'double';
+    return '<span class="match-en-plus"><label for="match-en-plus-cat">Type</label><select id="match-en-plus-cat">'
+      + BT.CATEGORIES.map((c) => '<option value="' + c.cle + '"' + (c.cle === actuelle ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('')
+      + '</select><button type="button" class="bouton" data-action="match-en-plus">Un match de plus par équipe (' + (R + 1) + ' au total)</button></span>';
   }
 
   // Gagnants contre gagnants : les deux équipes libres que l'organisateur peut faire jouer quand même.
@@ -1396,7 +1399,8 @@
     if (r.format === 'poules' && r.nbPoules !== avant.nbPoules) return true;
     // Gagnants contre gagnants : le nombre de matchs et l'écart s'appliquent aux matchs suivants.
     if (r.format === 'suisse') {
-      if ((r.categorieSuisse || 'double') !== (avant.categorieSuisse || 'double')) return true;
+      // Type des matchs : avant le lancement, les premiers matchs sont recréés ; ensuite il vaut pour les suivants.
+      if (!BT.demarre(tournoi) && (r.categorieSuisse || 'double') !== (avant.categorieSuisse || 'double')) return true;
       return brouillon.equipes.some((e, i) => e.id !== tournoi.equipes[i].id);
     }
     if (JSON.stringify(BT.categoriesJouees(r)) !== JSON.stringify(BT.categoriesJouees(avant))) return true;
@@ -2119,17 +2123,21 @@
       case 'onglet':
         changerOnglet(el.dataset.cible);
         break;
-      case 'match-en-plus':
+      case 'match-en-plus': {
+        const choix = $('#match-en-plus-cat') ? $('#match-en-plus-cat').value : null;
         agir((tt) => {
           if (!BT.estSuisse(tt) || tt.finale) return false;
           const R = (Number(tt.reglages.matchsSuisse) || 1) + 1;
           if (R > tt.equipes.filter((e) => !e.abandon).length - 1) return false;
           tt.reglages.matchsSuisse = R;
+          // Type des prochains matchs ; les matchs déjà créés gardent le leur.
+          if (choix && BT.CATEGORIES.some((c) => c.cle === choix)) tt.reglages.categorieSuisse = choix;
           BT.apparierSuisse(tt);
           if (BT.appelAutoActif(tt)) BT.remplirTerrains(tt);
           return true;
         }).then(() => toast('Un match de plus pour chaque équipe : les nouveaux matchs sont lancés.'));
         break;
+      }
       case 'choisir-match':
         ouvrirChoixMatch(el.dataset.equipe);
         break;

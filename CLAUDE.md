@@ -97,8 +97,9 @@ commandes, commits et textes du site.
   (progression), `dureeSuisseRestante` (estimations), `matchsSuisseAVenir` (téléphone : « Adversaire
   bientôt choisi »). Phase finale possible ensuite, comme le championnat. Continuer : « Un match de plus
   par équipe » (`boutonMatchEnPlus`, cartes « Tournoi terminé » et « Lancer la phase finale ») augmente
-  `matchsSuisse` de 1 et relance l'appariement ; changer « Matchs par équipe » dans les Réglages pendant le
-  tournoi ne recrée pas les matchs.
+  `matchsSuisse` de 1 et relance l'appariement, avec le type choisi à côté (`categorieSuisse`, les matchs
+  déjà créés gardent le leur) ; changer « Matchs par équipe » ou le type dans les Réglages après le
+  lancement ne recrée pas les matchs (avant le lancement, changer le type recrée les premiers matchs).
 - Choisir un match (demandé par Julien : obliger le site à faire le match voulu) : bouton de la barre
   d'outils de l'onglet Terrains et de la carte « En attente d'un adversaire », fenêtre créée par
   `ouvrirChoixMatch` (deux équipes, catégorie si plusieurs sont jouées). `infosMatchImpose(t, a, b)` dit

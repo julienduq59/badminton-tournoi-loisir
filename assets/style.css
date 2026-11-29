@@ -294,6 +294,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .terrain-niveau + .terrain-depuis { padding-top: 2px; }
 .carte-suisse small { color: var(--encre-douce); }
 .note-suisse { margin: 0 0 14px; }
+.match-en-plus { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.match-en-plus label { font-weight: 650; font-size: .92rem; }
+.match-en-plus select { min-height: 42px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: var(--rayon-petit); background: #fff; }
 /* Choisir un match */
 .grille-match { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 14px; }
 #match-cat-bloc { grid-column: 1 / -1; }
