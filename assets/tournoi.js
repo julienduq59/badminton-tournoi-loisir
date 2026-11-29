@@ -1185,6 +1185,7 @@
       + '<div id="r-classique">'
       + caseHtml('r-mixte-double', r.mixteEgalDouble, 'Mixte compté comme double (pas de différence entre mixte et double)')
       + caseHtml('r-simples-separes', r.simplesSepares, 'Simple homme et simple femme séparés (à la place du simple)')
+      + caseHtml('r-doubles-separes', r.doublesSepares, 'Double homme et double femme séparés (à la place du double, le mixte reste à part)')
       + '<div class="r-categories">'
       + BT.CATEGORIES.map((c) => {
         const x = r.cat[c.cle] || { k: 0, tous: false };
@@ -1605,6 +1606,7 @@
       }
       case 'r-mixte-double': r.mixteEgalDouble = cible.checked; break;
       case 'r-simples-separes': r.simplesSepares = cible.checked; break;
+      case 'r-doubles-separes': r.doublesSepares = cible.checked; break;
       case 'r-finale-cat': r.finaleCategorie = v; break;
       case 'r-format': r.format = v === 'poules' || v === 'suisse' ? v : 'championnat'; break;
       case 'r-suisse-matchs': { const k = BT.entier(v, 1, 63, null); if (k) r.matchsSuisse = k; break; }
@@ -1619,7 +1621,7 @@
       case 'r-finale-meilleur': r.finaleAuMeilleur = cible.checked; break;
       case 'r-finale-points': { const p = BT.entier(v, 1, 99, null); if (p) r.finalePoints = p; break; }
       default: {
-        const cat = /^r-cat-(simpleH|simpleF|simple|double|mixte)(-tous|-max)?$/.exec(cible.id);
+        const cat = /^r-cat-(simpleH|simpleF|doubleH|doubleF|simple|double|mixte)(-tous|-max)?$/.exec(cible.id);
         if (!cat) return;
         const x = r.cat[cat[1]];
         if (cat[2] === '-tous') x.tous = cible.checked;

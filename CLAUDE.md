@@ -64,7 +64,9 @@ commandes, commits et textes du site.
   maximum suit le minimum tant qu'il n'est pas choisi à la main (`maxManuel` dans le brouillon).
   `mixteEgalDouble` (case « mixte compté comme double ») ignore la catégorie mixte. `simplesSepares`
   (case « Simple homme et simple femme séparés », demandée par Julien, désactivée par défaut) remplace
-  le simple par `simpleH` et `simpleF` (`categorieVisible`, ajoutées en fin de `CATEGORIES`).
+  le simple par `simpleH` et `simpleF` (`categorieVisible`, ajoutées en fin de `CATEGORIES`). De même
+  `doublesSepares` (« Double homme et double femme séparés ») remplace le double par `doubleH` et
+  `doubleF` ; le mixte redevient alors une catégorie à part, même avec `mixteEgalDouble`.
   `categoriesJouees(r)`, champ `categorie` sur chaque match, `categorieMatch(t, m)` pour l'afficher.
   Les catégories utilisent les mêmes séries d'adversaires et sont alternées au prorata par
   `ordonner`. Phase finale jouée dans `finaleCategorie`. Les anciens tournois sans `cat` sont

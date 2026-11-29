@@ -15,9 +15,12 @@
       mixte: { k: 0, tous: false },
       simpleH: { k: 0, tous: false },
       simpleF: { k: 0, tous: false },
+      doubleH: { k: 0, tous: false },
+      doubleF: { k: 0, tous: false },
     },
     mixteEgalDouble: true,    // ne pas distinguer mixte et double
     simplesSepares: false,    // simple homme et simple femme à la place du simple
+    doublesSepares: false,    // double homme et double femme à la place du double
     finaleCategorie: 'double', // catégorie des matchs de phase finale
     sets: 1,
     auMeilleur: true,
@@ -61,11 +64,16 @@
     { cle: 'mixte', nom: 'Mixte', pluriel: 'mixtes' },
     { cle: 'simpleH', nom: 'Simple homme', pluriel: 'simples hommes' },
     { cle: 'simpleF', nom: 'Simple femme', pluriel: 'simples femmes' },
+    { cle: 'doubleH', nom: 'Double homme', pluriel: 'doubles hommes' },
+    { cle: 'doubleF', nom: 'Double femme', pluriel: 'doubles femmes' },
   ];
 
   // Catégorie proposée dans les réglages : simple, ou simple homme et simple femme séparés.
   function categorieVisible(r, cle) {
-    if (cle === 'mixte' && r.mixteEgalDouble) return false;
+    // Doubles séparés (homme, femme) : le mixte redevient une catégorie à part.
+    if (cle === 'mixte') return !r.mixteEgalDouble || !!r.doublesSepares;
+    if (cle === 'double') return !r.doublesSepares;
+    if (cle === 'doubleH' || cle === 'doubleF') return !!r.doublesSepares;
     if (cle === 'simple') return !r.simplesSepares;
     if (cle === 'simpleH' || cle === 'simpleF') return !!r.simplesSepares;
     return true;
@@ -2322,6 +2330,8 @@
         mixte: { k: 0, tous: false },
         simpleH: { k: 0, tous: false },
         simpleF: { k: 0, tous: false },
+        doubleH: { k: 0, tous: false },
+        doubleF: { k: 0, tous: false },
       };
     } else {
       const cat = {};
