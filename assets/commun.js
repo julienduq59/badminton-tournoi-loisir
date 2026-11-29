@@ -13,8 +13,11 @@
       simple: { k: 0, tous: false },
       double: { k: 14, tous: true },
       mixte: { k: 0, tous: false },
+      simpleH: { k: 0, tous: false },
+      simpleF: { k: 0, tous: false },
     },
     mixteEgalDouble: true,    // ne pas distinguer mixte et double
+    simplesSepares: false,    // simple homme et simple femme à la place du simple
     finaleCategorie: 'double', // catégorie des matchs de phase finale
     sets: 1,
     auMeilleur: true,
@@ -56,7 +59,17 @@
     { cle: 'simple', nom: 'Simple', pluriel: 'simples' },
     { cle: 'double', nom: 'Double', pluriel: 'doubles' },
     { cle: 'mixte', nom: 'Mixte', pluriel: 'mixtes' },
+    { cle: 'simpleH', nom: 'Simple homme', pluriel: 'simples hommes' },
+    { cle: 'simpleF', nom: 'Simple femme', pluriel: 'simples femmes' },
   ];
+
+  // Catégorie proposée dans les réglages : simple, ou simple homme et simple femme séparés.
+  function categorieVisible(r, cle) {
+    if (cle === 'mixte' && r.mixteEgalDouble) return false;
+    if (cle === 'simple') return !r.simplesSepares;
+    if (cle === 'simpleH' || cle === 'simpleF') return !!r.simplesSepares;
+    return true;
+  }
 
   // Catégories jouées, avec leur nombre de matchs par équipe (tous : contre toutes les autres).
   function categoriesJouees(r) {
@@ -66,7 +79,7 @@
       return [Object.assign({}, c, { tous: false, k, max: k })];
     }
     const cat = r.cat || {};
-    return CATEGORIES.filter((c) => !(c.cle === 'mixte' && r.mixteEgalDouble))
+    return CATEGORIES.filter((c) => categorieVisible(r, c.cle))
       .map((c) => {
         const x = cat[c.cle] || {};
         const k = Number(x.k) || 0;
@@ -2307,6 +2320,8 @@
         simple: { k: 0, tous: false },
         double: { k: Number(t.reglages.matchsParEquipe) || 1, tous: !!t.reglages.tousContreTous },
         mixte: { k: 0, tous: false },
+        simpleH: { k: 0, tous: false },
+        simpleF: { k: 0, tous: false },
       };
     } else {
       const cat = {};
@@ -2648,7 +2663,7 @@
   }
 
   global.BT = {
-    REGLAGES_DEFAUT, LIBELLES_STATUT, plafondAuto, CATEGORIES, categoriesJouees, nomCategorie, categorieMatch, categorieFinale,
+    REGLAGES_DEFAUT, LIBELLES_STATUT, plafondAuto, CATEGORIES, categorieVisible, categoriesJouees, nomCategorie, categorieMatch, categorieFinale,
     uid, esc, entier,
     nouveauTournoi, ajusterEquipes, equipe, lireListeEquipes, nomEquipe, statut, texteFormat,
     estSuisse, apparierSuisse, apresPointage, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,

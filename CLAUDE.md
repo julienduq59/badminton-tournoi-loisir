@@ -62,7 +62,9 @@ commandes, commits et textes du site.
   une seule équipe joue `k + 1` (`unMatchDePlus`, `paires(n, k, plus)`, pas la même équipe d'une
   catégorie à l'autre), ce qui demande `max >= k + 1` (`verifierMaximum`). Dans les réglages, le
   maximum suit le minimum tant qu'il n'est pas choisi à la main (`maxManuel` dans le brouillon).
-  `mixteEgalDouble` (case « mixte compté comme double ») ignore la catégorie mixte.
+  `mixteEgalDouble` (case « mixte compté comme double ») ignore la catégorie mixte. `simplesSepares`
+  (case « Simple homme et simple femme séparés », demandée par Julien, désactivée par défaut) remplace
+  le simple par `simpleH` et `simpleF` (`categorieVisible`, ajoutées en fin de `CATEGORIES`).
   `categoriesJouees(r)`, champ `categorie` sur chaque match, `categorieMatch(t, m)` pour l'afficher.
   Les catégories utilisent les mêmes séries d'adversaires et sont alternées au prorata par
   `ordonner`. Phase finale jouée dans `finaleCategorie`. Les anciens tournois sans `cat` sont
