@@ -116,10 +116,13 @@ commandes, commits et textes du site.
   équipes des Réglages) : `ajouterEquipe(t, nom, joueurs)` garde tous les matchs ; gagnants contre gagnants :
   elle entre dans l'appariement ; une poule : ses matchs contre toutes les autres (ou les k qui ont le moins
   joué dans la catégorie) ; plusieurs poules : la plus petite poule ; pointée si le pointage est actif ;
-  pas pendant la phase finale. Le brouillon des réglages reçoit l'équipe (enregistrer ensuite ne recrée rien).
+  pas pendant la phase finale. Le brouillon des réglages reçoit l'équipe (enregistrer ensuite ne recrée rien) ;
+  nombre d'équipes devenu impair : le maximum de la catégorie passe à k + 1. `structureChangee` ne compare
+  que le type, le minimum et « contre toutes » des catégories (pas le maximum). Les champs d'ajout d'équipe
+  et de liste collée ne figent pas le brouillon ; « Un match de plus » met le brouillon à jour.
 - Supprimer un match : bouton « Supprimer » de l'onglet Matchs (à jouer ou terminé, jamais en cours ni de
-  phase finale), `supprimerMatch(t, id)` ; en gagnants contre gagnants, une rencontre supprimée avant d'être
-  jouée va dans `t.interdits` (traitée comme déjà jouée par l'appariement). Ajouter un match : « Choisir
+  phase finale), `supprimerMatch(t, id)` ; en gagnants contre gagnants, une rencontre supprimée (jouée ou
+  non) va dans `t.interdits` (traitée comme déjà jouée par l'appariement). Ajouter un match : « Choisir
   un match ».
 - Appeler une équipe à la table de marque (onglet Terrains, sous les outils) : `t.appelsTable =
   { <équipe>: heure }`, `appelerTable`, `finAppelTable` (« C'est fait »), `appelsTable(t)` (efface tout

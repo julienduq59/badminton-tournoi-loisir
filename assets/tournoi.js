@@ -1427,7 +1427,9 @@
       if (!BT.demarre(tournoi) && (r.categorieSuisse || 'double') !== (avant.categorieSuisse || 'double')) return true;
       return brouillon.equipes.some((e, i) => e.id !== tournoi.equipes[i].id);
     }
-    if (JSON.stringify(BT.categoriesJouees(r)) !== JSON.stringify(BT.categoriesJouees(avant))) return true;
+    // Catégories : seuls le type, le minimum et « contre toutes » changent les matchs (pas le maximum).
+    const forme = (x) => JSON.stringify(BT.categoriesJouees(x).map((c) => [c.cle, c.k, c.tous]));
+    if (forme(r) !== forme(avant)) return true;
     return brouillon.equipes.some((e, i) => e.id !== tournoi.equipes[i].id);
   }
 
@@ -1624,6 +1626,9 @@
     if (!b || !cible.closest || !cible.closest('#form-reglages')) return;
     // Case « Payé » de la liste des équipes : enregistrée tout de suite, ce n'est pas un réglage.
     if (cible.dataset && cible.dataset.paiement !== undefined) return;
+    // Champs qui ne sont pas des réglages : ils ne doivent pas figer le brouillon.
+    if (cible.id === 'r-ajout-nom' || cible.id === 'r-ajout-joueurs') return;
+    if (cible.id === 'r-coller-texte') { $('#r-coller-erreur').hidden = true; return; }
     const r = b.reglages;
     brouillonModifie = true;
     $('#r-info').textContent = '';
@@ -1634,7 +1639,6 @@
     }
     const v = cible.value;
     switch (cible.id) {
-      case 'r-coller-texte': $('#r-coller-erreur').hidden = true; return;
       case 'r-nom': b.nom = v; break;
       case 'r-equipes': {
         const n = BT.entier(v, 2, 64, null);
@@ -1739,6 +1743,7 @@
     if ('nbPoules' in ch) poser('#r-poules', ch.nbPoules);
     if ('terrains' in ch) poser('#r-terrains', ch.terrains);
     if ('reposMin' in ch) poser('#r-repos', ch.reposMin);
+    if ('matchsSuisse' in ch) poser('#r-suisse-matchs', ch.matchsSuisse);
     $('#r-info').textContent = 'Changement appliqué : ' + solution.texte.charAt(0).toLowerCase() + solution.texte.slice(1) + '. Enregistre pour le garder.';
   }
 
@@ -2195,7 +2200,11 @@
           BT.apparierSuisse(tt);
           if (BT.appelAutoActif(tt)) BT.remplirTerrains(tt);
           return true;
-        }).then(() => toast('Un match de plus pour chaque équipe : les nouveaux matchs sont lancés.'));
+        }).then(() => {
+          // Le brouillon des réglages suit (sinon un enregistrement plus tard remettrait l'ancien nombre).
+          if (brouillon) { brouillon.reglages.matchsSuisse = t.reglages.matchsSuisse; brouillon.reglages.categorieSuisse = t.reglages.categorieSuisse; }
+          toast('Un match de plus pour chaque équipe : les nouveaux matchs sont lancés.');
+        });
         break;
       }
       case 'choisir-match':

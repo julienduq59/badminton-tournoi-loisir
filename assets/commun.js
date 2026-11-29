@@ -790,6 +790,9 @@
         const adversaires = t.equipes.filter((x) => x !== e && !x.abandon && (!avecPoules(t) || x.poule === e.poule));
         let choisis = adversaires;
         if (!c.tous) {
+          // Nombre d'équipes devenu impair : une équipe pourra jouer un match de plus.
+          const taille = adversaires.length + 1;
+          if (unMatchDePlus(taille, c.k) && r.cat[c.cle]) r.cat[c.cle].max = Math.max(Number(r.cat[c.cle].max) || 0, c.k + 1);
           const nb = new Map();
           t.matchs.forEach((m) => { if (m.categorie === c.cle && m.phase !== 'finale') [m.a, m.b].forEach((x) => nb.set(x, (nb.get(x) || 0) + 1)); });
           choisis = adversaires.slice().sort((x, y) => (nb.get(x.id) || 0) - (nb.get(y.id) || 0)).slice(0, c.k);
@@ -812,7 +815,7 @@
     if (!m || m.phase === 'finale' || m.statut === 'en_cours') return false;
     t.matchs = t.matchs.filter((x) => x !== m);
     if (estSuisse(t)) {
-      if (m.statut === 'attente') t.interdits = enTableau(t.interdits).concat([m.a + '|' + m.b]);
+      t.interdits = enTableau(t.interdits).concat([m.a + '|' + m.b]);
       apparierSuisse(t);
     }
     if (appelAutoActif(t) && demarre(t)) remplirTerrains(t);
