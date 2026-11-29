@@ -228,6 +228,16 @@ commandes, commits et textes du site.
   « Pointée à 13:42 », un clic annule ; boutons mis à jour en direct par `majPointagesReglages` sans
   toucher aux saisies) ; onglet Matchs, groupe « En attente de l'arrivée d'une équipe ». Écran : équipes pas
   encore arrivées et QR code « Scanne pour pointer ton équipe ».
+- Participation à payer (`reglages.paiement`, désactivée par défaut, demandée par Julien pour le tournoi
+  du Téléthon ; `reglages.montantParticipation` en euros, facultatif) : `equipe.paye` = heure du paiement
+  (`paiementActif`, `marquerPaye`, `annulerPaiement`, `bilanPaiements` pour « 2 / 6 équipes ont payé · 20 €
+  encaissés sur 60 € », `texteEuros`). N'empêche jamais de jouer. Case « Payé » (`casePaiement`, cochée =
+  payé, enregistrée tout de suite, décocher demande confirmation) dans la carte « Participation » de
+  l'onglet Terrains (`cartePaiement` : en haut avant le lancement, sous les terrains pendant le tournoi)
+  et dans la liste des équipes des Réglages (mise à jour en direct par `majPointagesReglages`). Téléphone
+  de l'équipe : « Participation à payer : 10 € » tant qu'elle n'a pas payé, « Participation payée,
+  merci » 5 min après. Règles : section « Participation ». Export du classement : colonne
+  « Participation ». Recréer les matchs garde `paye` (comme `arrivee`). Rien sur l'écran de la salle.
 - Photos (`reglages.photos`, actives sauf `false` ; `reglages.photosMax` par personne, 0 = sans limite) :
   album du tournoi (onglet « Photos » des téléphones, `#photos`) et photo de chaque équipe (en tête de sa
   page, sur l'écran à côté de son nom et sur le récap). Tout le monde ajoute et voit les photos ; chacun

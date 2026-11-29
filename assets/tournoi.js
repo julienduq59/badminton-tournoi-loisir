@@ -20,6 +20,7 @@
   let arriveesRecues = {};          // arrivées signalées par les téléphones, pas encore reportées
   const arriveesEnCours = new Set();
   let pointeesOuvert = false;       // liste des équipes pointées dépliée
+  let payeesOuvert = false;         // liste des équipes qui ont payé dépliée
   // Son à la table de marque : un bip à chaque score envoyé par un téléphone et à chaque équipe
   // pointée depuis son téléphone (le navigateur demande un clic pour réactiver le son après un rechargement).
   const CLE_SON_ORGA = 'badminton:son-orga';
@@ -264,6 +265,37 @@
     if (!BT.pointer(tt, equipeId, quand)) return false;
     BT.apresPointage(tt);
     return true;
+  }
+
+  // Case « Payé » d'une équipe (participation) : cochée, elle a payé ; un clic enregistre tout de suite.
+  function casePaiement(e) {
+    return '<label class="case-paiement' + (e.paye ? ' case-paiement--paye' : '') + '"><input type="checkbox" data-paiement="' + esc(e.id) + '"'
+      + (e.paye ? ' checked' : '') + ' aria-label="' + esc(e.nom) + ' a payé"><span>Payé</span></label>';
+  }
+
+  // Carte de la table de marque : équipes qui ont payé leur participation, total encaissé.
+  function cartePaiement() {
+    if (!BT.paiementActif(t)) return '';
+    const bilan = BT.bilanPaiements(t);
+    const aPayer = t.equipes.filter((e) => !e.paye);
+    const payees = t.equipes.filter((e) => e.paye).sort((x, y) => x.paye - y.paye);
+    const total = bilan.montant ? ' · ' + BT.texteEuros(bilan.encaisse) + ' encaissés' + (aPayer.length ? ' sur ' + BT.texteEuros(bilan.attendu) : '') : '';
+    let h = '<section class="carte carte-paiement"><div class="titre-actions"><h2>Participation</h2>'
+      + '<span class="paiement-compte">' + bilan.payees + ' / ' + bilan.total + ' équipes ont payé' + total + '</span></div>';
+    if (aPayer.length) {
+      h += '<p class="note">Coche « Payé » quand une équipe règle sa participation' + (bilan.montant ? ' (' + BT.texteEuros(bilan.montant) + ')' : '') + '.</p>'
+        + '<ul class="liste-pointage">' + aPayer.map((e) => '<li><span class="pointage-nom">' + esc(e.nom)
+          + (e.joueurs ? '<small>' + esc(e.joueurs) + '</small>' : e.abandon ? '<small>Abandon</small>' : '') + '</span>' + casePaiement(e) + '</li>').join('')
+        + '</ul>';
+    } else {
+      h += '<p class="note">Toutes les équipes ont payé.</p>';
+    }
+    if (payees.length) {
+      h += '<details class="payees"' + (payeesOuvert ? ' open' : '') + '><summary>Équipes qui ont payé (' + payees.length + ')</summary><ul class="liste-pointage">'
+        + payees.map((e) => '<li><span class="pointage-nom">' + esc(e.nom) + '<small>Payé à ' + BT.heure(e.paye) + '</small></span>' + casePaiement(e) + '</li>').join('')
+        + '</ul></details>';
+    }
+    return h + '</section>';
   }
 
   // Carte de la table de marque : équipes à pointer, et celles déjà pointées (avec annulation).
@@ -616,6 +648,7 @@
         + '<ol class="liste-matchs">' + recus.map(ligneProposition).join('') + '</ol></section>';
     }
     h += cartePointage(st);
+    if (st !== 'en_cours') h += cartePaiement();
     if (st === 'pret') {
       const premiers = premiersAppels();
       const pointage = BT.pointageActif(t);
@@ -682,6 +715,7 @@
     if (recents.length && st !== 'termine') {
       h += '<h2>Derniers résultats</h2><ol class="liste-matchs">' + recents.map((m) => ligneMatch(m, { compact: true })).join('') + '</ol>';
     }
+    if (st === 'en_cours') h += cartePaiement();
     el.innerHTML = h;
   }
 
@@ -1221,6 +1255,12 @@
       + '<section class="r-bloc"><h2>Arrivée des équipes</h2><div class="r-cases">'
       + caseHtml('r-pointage', r.pointage, 'Pointage à l’arrivée : une équipe ne joue qu’une fois pointée. Elle se signale sur son téléphone, ou l’organisation la pointe à la table de marque.')
       + '</div><p class="note r-note" id="r-pointage-aide">Pointe les équipes dans l’onglet Terrains, ou ici dans la liste des équipes, en bas.</p></section>'
+      + '<section class="r-bloc"><h2>Participation</h2><div class="r-cases">'
+      + caseHtml('r-paiement', r.paiement, 'Participation à payer : la table de marque coche les équipes qui ont payé (par exemple pour le Téléthon).')
+      + '</div><div class="r-grille r-paiement-champs" id="r-paiement-bloc">'
+      + '<div class="champ"><label for="r-montant">Montant par équipe</label>' + avecUnite(nombre('r-montant', Number(r.montantParticipation) || 0, 0, 999), '€')
+      + '<span class="aide">Facultatif, pour suivre le total encaissé. 0 si tu ne veux pas de montant.</span></div></div>'
+      + '<p class="note r-note" id="r-paiement-aide">Coche « Payé » dans l’onglet Terrains, ou ici dans la liste des équipes, en bas. Les matchs se jouent même si une équipe n’a pas encore payé.</p></section>'
       + '<section class="r-bloc"><h2>Scores envoyés par les joueurs</h2><div class="r-cases">'
       + caseHtml('r-joueurs', r.scoresJoueurs, 'Les joueurs peuvent envoyer le score de leur match depuis leur téléphone. Un organisateur le valide ensuite.')
       + caseHtml('r-validation', r.validationAuto, 'Valider tout seul quand les deux équipes envoient le même score')
@@ -1275,6 +1315,12 @@
 
   // Mise à jour des boutons de pointage des réglages sans toucher aux noms en cours de saisie.
   function majPointagesReglages() {
+    document.querySelectorAll('#r-liste-equipes [data-paiement]').forEach((c) => {
+      const e = t.equipes.find((x) => x.id === c.dataset.paiement);
+      const paye = !!(e && e.paye);
+      if (c.checked !== paye && document.activeElement !== c) c.checked = paye;
+      c.closest('.case-paiement').classList.toggle('case-paiement--paye', paye);
+    });
     document.querySelectorAll('#r-liste-equipes [data-pointage]').forEach((b) => {
       const e = t.equipes.find((x) => x.id === b.dataset.equipe);
       const cle = e && !e.abandon && BT.pointageActif(t) ? (e.arrivee ? 'p' + e.arrivee : 'n') : '';
@@ -1285,17 +1331,22 @@
   function rendreListeEquipes() {
     const avecMatchs = t.matchs.length > 0;
     const pointage = avecMatchs && BT.pointageActif(t);
+    const paiement = BT.paiementActif(t);
     $('#r-liste-equipes').innerHTML = brouillon.equipes.map((e, i) => {
       const actuelle = t.equipes.find((x) => x.id === e.id);
       let action = '';
+      const payer = paiement && actuelle ? casePaiement(actuelle) : '';
       if (avecMatchs && actuelle) {
-        action = '<div class="ligne-actions">' + (pointage ? boutonPointageReglage(actuelle) : '')
+        action = '<div class="ligne-actions">' + payer + (pointage ? boutonPointageReglage(actuelle) : '')
           + (actuelle.abandon
             ? '<button type="button" class="bouton petit" data-action="annuler-abandon" data-equipe="' + esc(e.id) + '">Annuler l’abandon</button>'
             : '<button type="button" class="bouton petit danger" data-action="abandon" data-equipe="' + esc(e.id) + '">Abandon</button>')
           + '</div>';
+      } else if (payer) {
+        action = '<div class="ligne-actions">' + payer + '</div>';
       }
-      return '<div class="ligne-equipe' + (avecMatchs ? ' ligne-equipe--action' : '') + (pointage ? ' ligne-equipe--pointage' : '') + (actuelle && actuelle.abandon ? ' ligne-equipe--abandon' : '') + '">'
+      const colonnes = (avecMatchs || payer ? ' ligne-equipe--action' : '') + (pointage ? ' ligne-equipe--pointage' : '') + (payer && avecMatchs ? ' ligne-equipe--paiement' : '');
+      return '<div class="ligne-equipe' + colonnes + (actuelle && actuelle.abandon ? ' ligne-equipe--abandon' : '') + '">'
         + '<span class="num">' + (i + 1) + '</span>'
         + '<input type="text" data-index="' + i + '" data-champ="nom" maxlength="40" value="' + esc(e.nom) + '" placeholder="Équipe ' + (i + 1) + '" aria-label="Nom de l’équipe ' + (i + 1) + '">'
         + '<input type="text" class="joueurs" data-index="' + i + '" data-champ="joueurs" maxlength="80" value="' + esc(e.joueurs || '') + '" placeholder="Joueurs (facultatif)" aria-label="Joueurs de l’équipe ' + (i + 1) + '">'
@@ -1465,6 +1516,8 @@
     $('#r-validation-case').hidden = !r.scoresJoueurs;
     $('#r-photos-bloc').hidden = r.photos === false;
     $('#r-pointage-aide').hidden = !r.pointage;
+    $('#r-paiement-bloc').hidden = !r.paiement;
+    $('#r-paiement-aide').hidden = !r.paiement;
 
     const total = erreur ? null : compterMatchsPoules(n, r);
     const matchsFinale = Q >= 2 ? Q - 1 + (r.petiteFinale && Q >= 4 ? 1 : 0) : 0;
@@ -1530,6 +1583,8 @@
     const cible = e.target;
     const b = brouillon;
     if (!b || !cible.closest || !cible.closest('#form-reglages')) return;
+    // Case « Payé » de la liste des équipes : enregistrée tout de suite, ce n'est pas un réglage.
+    if (cible.dataset && cible.dataset.paiement !== undefined) return;
     const r = b.reglages;
     brouillonModifie = true;
     $('#r-info').textContent = '';
@@ -1599,6 +1654,8 @@
       case 'r-validation': r.validationAuto = cible.checked; break;
       case 'r-photos': r.photos = cible.checked; break;
       case 'r-pointage': r.pointage = cible.checked; break;
+      case 'r-paiement': r.paiement = cible.checked; break;
+      case 'r-montant': { const m = BT.entier(v, 0, 999, null); if (m !== null) r.montantParticipation = m; break; }
       case 'r-photos-max': { const m = BT.entier(v, 0, 99, null); if (m !== null) r.photosMax = m; break; }
     }
     majReglages();
@@ -1672,7 +1729,11 @@
       const ancienne = tt.equipes.find((x) => x.id === e.id);
       if (ancienne && !recreer) return Object.assign({}, ancienne, e);
       // Matchs recréés : l'heure d'arrivée (pointage) est gardée, c'est un fait.
-      return ancienne && ancienne.arrivee ? Object.assign({}, e, { arrivee: ancienne.arrivee }) : e;
+      if (!ancienne) return e;
+      const garde = {};
+      if (ancienne.arrivee) garde.arrivee = ancienne.arrivee;
+      if (ancienne.paye) garde.paye = ancienne.paye;
+      return Object.assign({}, e, garde);
     });
     const nouveauNom = b.nom.trim() || 'Tournoi loisir';
     $('#r-enregistrer').disabled = true;
@@ -2009,10 +2070,11 @@
     const final = BT.statut(t) === 'termine' ? BT.classementFinal(t) : null;
     const source = final || BT.classementPoules(t);
     const avecParcours = !!(t.finale || BT.avecPoules(t));
-    const lignes = [['Rang', 'Équipe', 'Joueurs'].concat(avecParcours ? ['Parcours'] : [], ['Joués', 'Victoires'], nuls ? ['Nuls'] : [], ['Défaites', 'Sets gagnés', 'Sets perdus', 'Points marqués', 'Points encaissés'])];
+    const paiement = BT.paiementActif(t);
+    const lignes = [['Rang', 'Équipe', 'Joueurs'].concat(avecParcours ? ['Parcours'] : [], ['Joués', 'Victoires'], nuls ? ['Nuls'] : [], ['Défaites', 'Sets gagnés', 'Sets perdus', 'Points marqués', 'Points encaissés'], paiement ? ['Participation'] : [])];
     source.forEach((l, i) => {
       lignes.push([final ? (l.rang || '') : (BT.avecPoules(t) ? i + 1 : l.rang), l.equipe.nom + (l.equipe.abandon ? ' (abandon)' : ''), l.equipe.joueurs || '']
-        .concat(avecParcours ? [l.etape || ''] : [], [l.J, l.V], nuls ? [l.N] : [], [l.D, l.setsP, l.setsC, l.ptsP, l.ptsC]));
+        .concat(avecParcours ? [l.etape || ''] : [], [l.J, l.V], nuls ? [l.N] : [], [l.D, l.setsP, l.setsC, l.ptsP, l.ptsC], paiement ? [l.equipe.paye ? 'Payé' : 'À payer'] : []));
     });
     telecharger(nomFichier('classement'), lignes);
   }
@@ -2422,7 +2484,21 @@
   // Liste des équipes pointées : reste dépliée d'un affichage à l'autre.
   document.addEventListener('toggle', (e) => {
     if (e.target.classList && e.target.classList.contains('pointees')) pointeesOuvert = e.target.open;
+    if (e.target.classList && e.target.classList.contains('payees')) payeesOuvert = e.target.open;
   }, true);
+  // Case « Payé » (onglet Terrains et liste des équipes des réglages).
+  document.addEventListener('change', (e) => {
+    const c = e.target;
+    if (!c || !c.dataset || c.dataset.paiement === undefined) return;
+    const equipeId = c.dataset.paiement;
+    if (!c.checked && !confirm('Annuler le paiement de « ' + BT.nomEquipe(t, equipeId) + ' » ?')) {
+      c.checked = true;
+      return;
+    }
+    const paye = c.checked;
+    c.closest('.case-paiement').classList.toggle('case-paiement--paye', paye);
+    agir((tt) => (paye ? BT.marquerPaye(tt, equipeId) : BT.annulerPaiement(tt, equipeId)));
+  });
   document.addEventListener('input', surSaisieReglages);
   document.addEventListener('change', surSaisieReglages);
   document.addEventListener('change', (e) => {

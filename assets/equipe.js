@@ -386,6 +386,16 @@
     else if (pointage && e.arrivee && !e.abandon && st !== 'termine' && Date.now() - e.arrivee < 5 * 60000) {
       h += '<p class="pointage-ok">Ton équipe est pointée, arrivée à ' + BT.heure(e.arrivee) + '.</p>';
     }
+    // Participation à payer (option des réglages) : rappel discret, seulement sur la page de l'équipe.
+    if (BT.paiementActif(t) && !e.abandon) {
+      const montant = Number(t.reglages.montantParticipation) || 0;
+      if (!e.paye) {
+        h += '<p class="paiement-tel"><strong>Participation à payer' + (montant ? ' : ' + BT.texteEuros(montant) : '') + '</strong>'
+          + 'Ton équipe n’a pas encore payé. Passe à la table de marque.</p>';
+      } else if (Date.now() - e.paye < 5 * 60000) {
+        h += '<p class="pointage-ok">Participation payée, merci.</p>';
+      }
+    }
 
     // L'équipe peut-elle encore jouer des matchs pas encore créés (phase finale) ?
     const finalePrevue = BT.finaleAttendue(t);

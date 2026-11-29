@@ -33,6 +33,8 @@
     reglesPerso: '',          // règles ajoutées par les organisateurs, affichées avec les règles du tournoi
     photos: true,             // album photo du tournoi et photos d'équipe
     pointage: false,          // pointage à l'arrivée : une équipe ne joue qu'une fois arrivée
+    paiement: false,          // participation à payer : la table de marque note les équipes qui ont payé
+    montantParticipation: 0,  // montant par équipe en euros (0 = pas de montant affiché)
     photosMax: 0,             // photos de l'album par personne (0 = sans limite)
     // Déroulement : une seule poule (championnat), plusieurs poules, ou système suisse (les équipes
     // libres qui ont le même nombre de victoires se rencontrent), puis phase finale éventuelle.
@@ -929,6 +931,41 @@
   }
 
   // Une équipe qui a joué (ou joue) est forcément arrivée : utile quand le pointage est activé en cours de tournoi.
+  /* ---------- Participation (équipes qui ont payé) ---------- */
+
+  // Option des réglages (par exemple pour un tournoi du Téléthon) : la table de marque note les équipes
+  // qui ont payé leur participation (equipe.paye = heure du paiement). N'empêche jamais de jouer.
+  function paiementActif(t) {
+    return !!(t && t.reglages && t.reglages.paiement);
+  }
+
+  function marquerPaye(t, equipeId, quand) {
+    const e = t.equipes.find((x) => x.id === equipeId);
+    if (!e || e.paye) return false;
+    e.paye = quand || Date.now();
+    return true;
+  }
+
+  function annulerPaiement(t, equipeId) {
+    const e = t.equipes.find((x) => x.id === equipeId);
+    if (!e || !e.paye) return false;
+    delete e.paye;
+    return true;
+  }
+
+  // Équipes qui ont payé et argent encaissé (montant par équipe facultatif).
+  function bilanPaiements(t) {
+    const montant = Math.max(0, Number(t.reglages.montantParticipation) || 0);
+    const payees = t.equipes.filter((e) => e.paye).length;
+    return { payees, total: t.equipes.length, montant, encaisse: payees * montant, attendu: t.equipes.length * montant };
+  }
+
+  // « 10 € », « 7,50 € ».
+  function texteEuros(n) {
+    const x = Math.round(Number(n) * 100) / 100;
+    return (Number.isInteger(x) ? String(x) : x.toFixed(2).replace('.', ',')) + ' €';
+  }
+
   function pointerEquipesVenues(t) {
     t.matchs.forEach((m) => {
       if (m.statut === 'en_cours' || (m.statut === 'termine' && !m.forfait)) {
@@ -2420,6 +2457,12 @@
     cla.push('Si exactement deux équipes sont à égalité, le match qu’elles ont joué l’une contre l’autre les départage. Sinon, on regarde la différence de sets, puis la différence de points, puis le nombre de points marqués, et en dernier l’ordre alphabétique.');
     sections.push({ titre: 'Classement', lignes: cla });
 
+    if (r.paiement) {
+      const montant = Number(r.montantParticipation) || 0;
+      sections.push({ titre: 'Participation', lignes: [
+        'Chaque équipe paie ' + (montant ? 'une participation de ' + texteEuros(montant) : 'sa participation') + ' à la table de marque.',
+      ] });
+    }
     if (r.photos !== false) {
       const max = Number(r.photosMax) || 0;
       sections.push({ titre: 'Photos', lignes: [
@@ -2610,6 +2653,7 @@
     nouveauTournoi, ajusterEquipes, equipe, lireListeEquipes, nomEquipe, statut, texteFormat,
     estSuisse, apparierSuisse, apresPointage, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,
     verifierFormat, paires, ordonner, genererMatchs,
+    paiementActif, marquerPaye, annulerPaiement, bilanPaiements, texteEuros,
     matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
     numero, numeroActuel, attenteRepos,
     planifier, dureeMatch, dureeReglee, dureeSelonFormat, finEstimee, dureeEstimee, heureDuJour, texteHeure, lireHeure, heureFinSalle, depassementSalle, solutionsHoraires, prioriser,
