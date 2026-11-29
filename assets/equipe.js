@@ -17,6 +17,7 @@
   // Alerte quand le match de l'équipe est appelé (page ouverte).
   const cleAlerte = 'badminton:alerte:' + id;
   let dernierAppel; // match en cours de l'équipe lors de la dernière mise à jour
+  let dernierAppelTable = null; // heure du dernier appel à la table de marque déjà signalé sur ce téléphone
   let dernierPreavis = null; // match pour lequel ce téléphone a déjà été prévenu « tu es le prochain »
 
   function alerteVoulue() {
@@ -75,6 +76,14 @@
       if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
     }
     if (suivant) dernierPreavis = suivant.id;
+    // Appel à la table de marque : deux bips et une vibration, une fois par appel.
+    const table = BT.appelsTable(t).find((a) => a.equipe === equipeId);
+    if (table && table.date !== dernierAppelTable && dernierAppel !== undefined && alerteVoulue()) {
+      BT.bip();
+      setTimeout(BT.bip, 1300);
+      if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+    }
+    dernierAppelTable = table ? table.date : null;
     dernierAppel = actuel;
   }
 
@@ -353,6 +362,12 @@
     if (annonce || t.pause) {
       h += '<div class="annonce-equipe' + (t.pause ? ' annonce-equipe--pause' : '') + '">'
         + esc(annonce || 'Pause, les matchs reprennent bientôt') + '</div>';
+    }
+    // Appel à la table de marque par l'organisation.
+    const appelTable = BT.appelsTable(t).find((a) => a.equipe === e.id);
+    if (appelTable) {
+      h += '<div class="annonce-equipe annonce-equipe--table">L’organisation appelle ton équipe à la table de marque'
+        + '<small>Appel à ' + BT.heure(appelTable.date) + '. Passe dès que possible.</small></div>';
     }
     // Préavis : le match de l'équipe est le prochain appelé.
     const suivantAppele = matchSuivantAppele();

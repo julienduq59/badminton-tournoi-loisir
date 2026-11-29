@@ -112,6 +112,20 @@ commandes, commits et textes du site.
   il passe en priorité. Pas pendant la phase finale. Revanche permise (Julien le veut) : deux équipes
   déjà rencontrées, ou qui jouent ensemble en ce moment, rejouent ensemble ; la fenêtre le dit sans
   alerte (« elles rejoueront quand même ensemble », « le nouveau match partira après celui-ci »).
+- Ajouter une équipe après la création des matchs (formulaire « Ajouter une équipe » sous la liste des
+  équipes des Réglages) : `ajouterEquipe(t, nom, joueurs)` garde tous les matchs ; gagnants contre gagnants :
+  elle entre dans l'appariement ; une poule : ses matchs contre toutes les autres (ou les k qui ont le moins
+  joué dans la catégorie) ; plusieurs poules : la plus petite poule ; pointée si le pointage est actif ;
+  pas pendant la phase finale. Le brouillon des réglages reçoit l'équipe (enregistrer ensuite ne recrée rien).
+- Supprimer un match : bouton « Supprimer » de l'onglet Matchs (à jouer ou terminé, jamais en cours ni de
+  phase finale), `supprimerMatch(t, id)` ; en gagnants contre gagnants, une rencontre supprimée avant d'être
+  jouée va dans `t.interdits` (traitée comme déjà jouée par l'appariement). Ajouter un match : « Choisir
+  un match ».
+- Appeler une équipe à la table de marque (onglet Terrains, sous les outils) : `t.appelsTable =
+  { <équipe>: heure }`, `appelerTable`, `finAppelTable` (« C'est fait »), `appelsTable(t)` (efface tout
+  seul au bout de 20 min). Téléphone de l'équipe : bandeau « L'organisation appelle ton équipe à la table
+  de marque », deux bips et une vibration avec l'alerte activée (`dernierAppelTable`). Écran : bandeau jaune
+  « Équipe 4 : à la table de marque » (joint au message de l'organisation) et annonce vocale.
 - Phase finale : `t.finale = { taille, places }` (places dans l'ordre du tableau, '' = case vide /
   exempt), matchs avec `phase: 'finale'`, `tour`, `slot`, `petite` (3e place). `avancerTableau()`
   crée ou corrige les matchs suivants à chaque résultat (un match pas terminé suit toujours le

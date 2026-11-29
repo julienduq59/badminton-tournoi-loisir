@@ -294,6 +294,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .terrain-niveau + .terrain-depuis { padding-top: 2px; }
 .carte-suisse small { color: var(--encre-douce); }
 .note-suisse { margin: 0 0 14px; }
+.appel-table { flex-basis: 100%; }
+.appel-table label { display: block; font-weight: 650; font-size: .9rem; margin-bottom: 6px; }
+.appel-table-ligne { display: flex; flex-wrap: wrap; gap: 8px; }
+.appel-table-ligne select { min-height: 38px; min-width: 0; max-width: 100%; padding: 6px 10px; border: 1px solid var(--bord); border-radius: var(--rayon-petit); background: #fff; }
+.appels-actifs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.appels-actifs:empty { display: none; }
+.appel-actif { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-radius: 999px; background: #fff3c4; border: 1px solid #f0dc8c; color: #4a3b00; font-weight: 700; font-size: .9rem; }
+.annonce-equipe--table { background: #fff3c4; color: #3b2f00; border-color: var(--jaune); }
+.e-annonce--table { background: var(--jaune); color: var(--vert-900); }
+.ajout-equipe { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--vert-200); border-radius: var(--rayon-petit); background: var(--vert-50); }
+.ajout-equipe h3 { margin: 0 0 4px; font-size: 1rem; }
+.ajout-equipe-ligne { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 10px; margin-top: 10px; }
+.ajout-equipe-ligne input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--bord); border-radius: var(--rayon-petit); background: #fff; }
+@media (max-width: 560px) { .ajout-equipe-ligne { grid-template-columns: minmax(0, 1fr); } }
 .match-en-plus { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .match-en-plus label { font-weight: 650; font-size: .92rem; }
 .match-en-plus select { min-height: 42px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: var(--rayon-petit); background: #fff; }

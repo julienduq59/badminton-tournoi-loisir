@@ -590,7 +590,11 @@
         + '<div class="outils-boutons"><button type="button" class="bouton" data-action="choisir-match" id="bouton-choisir-match">Choisir un match</button>'
         + '<button type="button" class="bouton" data-action="pause" id="bouton-pause"></button>'
         + '<button type="button" class="bouton" data-action="son-orga" id="bouton-son-orga" aria-pressed="false"></button>'
-        + '<span class="ecran-allume" id="ecran-allume" hidden>Écran gardé allumé</span></div></div>';
+        + '<span class="ecran-allume" id="ecran-allume" hidden>Écran gardé allumé</span></div>'
+        + '<div class="appel-table"><label for="appel-table-equipe">Appeler une équipe à la table de marque</label>'
+        + '<div class="appel-table-ligne"><select id="appel-table-equipe"></select>'
+        + '<button type="button" class="bouton petit principal" data-action="appeler-table">Appeler</button></div>'
+        + '<div class="appels-actifs" id="appels-actifs" aria-live="polite"></div></div></div>';
     }
     const champ = $('#annonce');
     const texte = t.annonce && t.annonce.texte ? t.annonce.texte : '';
@@ -601,6 +605,17 @@
     $('#retirer-annonce').hidden = !texte;
     $('#annonce-actuelle').textContent = texte ? 'Affiché en ce moment : « ' + texte + ' »' : '';
     $('#bouton-choisir-match').hidden = !!t.finale || BT.statut(t) === 'termine';
+    // Appel à la table de marque : liste des équipes (gardée tant qu'elle ne change pas) et appels en cours.
+    const choix = $('#appel-table-equipe');
+    const cleEquipes = t.equipes.map((e) => e.id + e.nom).join('|');
+    if (choix.dataset.cle !== cleEquipes) {
+      const garde = choix.value;
+      choix.innerHTML = t.equipes.map((e) => '<option value="' + esc(e.id) + '">' + esc(e.nom) + '</option>').join('');
+      if (garde && t.equipes.some((e) => e.id === garde)) choix.value = garde;
+      choix.dataset.cle = cleEquipes;
+    }
+    $('#appels-actifs').innerHTML = BT.appelsTable(t).map((a) => '<span class="appel-actif">' + nom(a.equipe) + ' appelée à ' + BT.heure(a.date)
+      + '<button type="button" class="bouton petit" data-action="fin-appel-table" data-equipe="' + esc(a.equipe) + '">C’est fait</button></span>').join('');
     const pause = $('#bouton-pause');
     pause.textContent = t.pause ? 'Reprendre les appels' : 'Mettre les appels en pause';
     pause.className = 'bouton' + (t.pause ? ' accent' : '');
@@ -771,8 +786,10 @@
         ? '<button type="button" class="bouton petit" data-action="priorite" data-id="' + m.id + '" data-valeur="non">Retirer la priorité</button>'
         : '<button type="button" class="bouton petit" data-action="priorite" data-id="' + m.id + '" data-valeur="oui">Faire passer en priorité</button>');
       actions.push('<button type="button" class="bouton petit" data-action="reporter" data-id="' + m.id + '">Reporter</button>');
+      if (m.phase !== 'finale') actions.push('<button type="button" class="bouton petit danger" data-action="supprimer-match" data-id="' + m.id + '">Supprimer</button>');
     } else {
       actions.push('<button type="button" class="bouton petit" data-action="score" data-id="' + m.id + '">Modifier le score</button>');
+      if (m.phase !== 'finale') actions.push('<button type="button" class="bouton petit danger" data-action="supprimer-match" data-id="' + m.id + '">Supprimer</button>');
     }
     return '<li class="match match--' + m.statut + (o.suivant ? ' match--suivant' : '') + '">'
       + '<span class="match-num" title="Match ' + BT.numero(t, m) + '">' + BT.numero(t, m) + '</span>'
@@ -1301,7 +1318,14 @@
       + '<p class="note">Le nom des joueurs est facultatif, il s’affiche sur les terrains et sur la page de l’équipe. Changer un nom ne touche pas aux matchs.'
       + (t.matchs.length ? ' Si une équipe part avant la fin, « Abandon » lui fait perdre ses matchs restants par forfait.' : '') + '</p>'
       + '<span class="erreur-champ" id="r-equipes-erreur" hidden></span>'
-      + '<div class="liste-equipes" id="r-liste-equipes"></div></section>'
+      + '<div class="liste-equipes" id="r-liste-equipes"></div>'
+      + (t.matchs.length && !t.finale ? '<div class="ajout-equipe"><h3>Ajouter une équipe</h3>'
+        + '<p class="note">Elle entre dans le tournoi sans toucher aux matchs déjà joués ni prévus' + (BT.estSuisse(t) ? ' : elle joue dès qu’une équipe se libère.'
+          : BT.avecPoules(t) ? ' : elle rejoint la plus petite poule, avec ses matchs.' : ' : ses matchs sont ajoutés.') + '</p>'
+        + '<div class="ajout-equipe-ligne"><input type="text" id="r-ajout-nom" maxlength="40" placeholder="Nom de l’équipe" aria-label="Nom de la nouvelle équipe">'
+        + '<input type="text" id="r-ajout-joueurs" maxlength="80" placeholder="Joueurs (facultatif)" aria-label="Joueurs de la nouvelle équipe">'
+        + '<button type="button" class="bouton principal" data-action="ajouter-equipe">Ajouter l’équipe</button></div></div>' : '')
+      + '</section>'
       + '<div class="actions r-enregistrer"><button type="submit" class="bouton principal grand" id="r-enregistrer">Enregistrer</button>'
       + '<span class="note" id="r-info" role="status"></span></div>'
       + '</form>'
@@ -2123,6 +2147,42 @@
       case 'onglet':
         changerOnglet(el.dataset.cible);
         break;
+      case 'appeler-table': {
+        const equipeId = $('#appel-table-equipe').value;
+        if (!equipeId) break;
+        agir((tt) => BT.appelerTable(tt, equipeId)).then(() => toast(BT.nomEquipe(t, equipeId) + ' est appelée à la table de marque : son téléphone et l’écran de la salle la préviennent.'));
+        break;
+      }
+      case 'fin-appel-table':
+        agir((tt) => BT.finAppelTable(tt, el.dataset.equipe));
+        break;
+      case 'supprimer-match': {
+        const m = t.matchs.find((x) => x.id === matchId);
+        if (!m) break;
+        const question = 'Supprimer le match ' + BT.nomEquipe(t, m.a) + ' contre ' + BT.nomEquipe(t, m.b) + ' ?'
+          + (m.statut === 'termine' ? ' Son score sera retiré du classement.' : '')
+          + (BT.estSuisse(t) ? ' Le site trouvera un autre adversaire à ces équipes.' : '');
+        if (confirm(question)) agir((tt) => BT.supprimerMatch(tt, matchId));
+        break;
+      }
+      case 'ajouter-equipe': {
+        const nomE = $('#r-ajout-nom').value;
+        const joueurs = $('#r-ajout-joueurs').value;
+        let ajoutee = null;
+        agir((tt) => { ajoutee = BT.ajouterEquipe(tt, nomE, joueurs); return !!ajoutee; }).then(() => {
+          if (!ajoutee) return;
+          if (brouillon) {
+            brouillon.equipes.push({ id: ajoutee.id, nom: ajoutee.nom, joueurs: ajoutee.joueurs });
+            brouillon.reglages.nbEquipes = brouillon.equipes.length;
+            $('#r-equipes').value = brouillon.equipes.length;
+            rendreListeEquipes();
+          }
+          $('#r-ajout-nom').value = '';
+          $('#r-ajout-joueurs').value = '';
+          toast('« ' + ajoutee.nom + ' » ajoutée au tournoi' + (BT.estSuisse(t) ? ' : elle joue dès qu’une équipe se libère.' : ', avec ses matchs.'));
+        });
+        break;
+      }
       case 'match-en-plus': {
         const choix = $('#match-en-plus-cat') ? $('#match-en-plus-cat').value : null;
         agir((tt) => {

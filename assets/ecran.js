@@ -454,7 +454,15 @@
   // Message de l'organisation et mise en pause : lus quand ils changent (pas à l'ouverture de l'écran).
   let dernierMessage = null;
   let dernierePause = null;
+  let appelsConnus = null;
   function annoncerMessage() {
+    // Équipes appelées à la table de marque : lues une fois chacune.
+    const appels = BT.appelsTable(t);
+    if (appelsConnus && voixPrete()) {
+      appels.filter((a) => appelsConnus.get(a.equipe) !== a.date)
+        .forEach((a) => parler(BT.nomEquipe(t, a.equipe) + ' est attendue à la table de marque.'));
+    }
+    appelsConnus = new Map(appels.map((a) => [a.equipe, a.date]));
     const message = t.annonce && t.annonce.texte ? t.annonce.texte : '';
     const pause = !!t.pause;
     if (dernierMessage !== null && voixPrete()) {
@@ -467,7 +475,11 @@
 
   function bandeau() {
     const texte = t.annonce && t.annonce.texte ? t.annonce.texte : (t.pause ? 'Pause, les matchs reprennent bientôt' : '');
-    return texte ? '<div class="e-annonce' + (t.pause ? ' e-annonce--pause' : '') + '">' + esc(texte) + '</div>' : '';
+    // Équipes appelées à la table de marque, puis le message de l'organisation, dans un seul bandeau.
+    const appels = BT.appelsTable(t).map((a) => BT.nomEquipe(t, a.equipe));
+    const table = appels.length ? appels.join(', ') + ' : à la table de marque' : '';
+    const tout = [table, texte].filter(Boolean).join(' · ');
+    return tout ? '<div class="e-annonce' + (t.pause ? ' e-annonce--pause' : table ? ' e-annonce--table' : '') + '">' + esc(tout) + '</div>' : '';
   }
 
   function rendre() {

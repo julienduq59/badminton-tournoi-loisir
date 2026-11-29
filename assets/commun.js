@@ -552,6 +552,8 @@
       deja.add(m.b + '|' + m.a);
       if (m.statut === 'termine' && m.fin) [m.a, m.b].forEach((x) => derniereFin.set(x, Math.max(derniereFin.get(x) || 0, m.fin)));
     });
+    // Rencontres retirées par l'organisateur : traitées comme déjà jouées.
+    enTableau(t.interdits).forEach((p) => { const [x, y] = String(p).split('|'); deja.add(x + '|' + y); deja.add(y + '|' + x); });
     const victoires = new Map(classement(t).map((l) => [l.equipe.id, l.V + l.N / 2]));
     const index = new Map(t.equipes.map((e, i) => [e.id, i]));
     const e = {
@@ -734,6 +736,87 @@
     const paire = paireForcee(t);
     if (!paire) return null;
     return nouveauMatchSuisse(t, etatSuisse(t), paire[0], paire[1], true);
+  }
+
+  /* ---------- Équipe appelée à la table de marque ---------- */
+
+  // t.appelsTable = { <équipe>: heure de l'appel }. Un appel s'efface quand l'organisation le dit,
+  // ou tout seul au bout de 20 minutes.
+  const DUREE_APPEL_TABLE = 20 * 60000;
+  function appelerTable(t, equipeId) {
+    if (!t.equipes.some((e) => e.id === equipeId)) return false;
+    t.appelsTable = Object.assign({}, t.appelsTable, { [equipeId]: Date.now() });
+    return true;
+  }
+  function finAppelTable(t, equipeId) {
+    if (!t.appelsTable || !t.appelsTable[equipeId]) return false;
+    delete t.appelsTable[equipeId];
+    if (!Object.keys(t.appelsTable).length) delete t.appelsTable;
+    return true;
+  }
+  // [{ equipe, date }] des appels en cours, du plus ancien au plus récent.
+  function appelsTable(t, maintenant) {
+    maintenant = maintenant || Date.now();
+    return Object.entries(t.appelsTable || {})
+      .filter(([id, date]) => maintenant - Number(date) < DUREE_APPEL_TABLE && t.equipes.some((e) => e.id === id))
+      .map(([equipe, date]) => ({ equipe, date: Number(date) }))
+      .sort((x, y) => x.date - y.date);
+  }
+
+  /* ---------- Équipe ajoutée pendant le tournoi ---------- */
+
+  // Ajoute une équipe sans toucher aux matchs déjà joués ni prévus. Gagnants contre gagnants : elle
+  // entre dans l'appariement (elle a le moins joué, elle passe vite). Une poule : ses matchs contre les
+  // autres équipes (toutes, ou les k qui ont le moins joué dans la catégorie). Plusieurs poules : elle
+  // entre dans la plus petite poule. Pas une fois la phase finale lancée. Rend l'équipe, ou null.
+  function ajouterEquipe(t, nom, joueurs) {
+    if (t.finale || t.equipes.length >= 64) return null;
+    const r = t.reglages;
+    const e = { id: 'e' + uid(6), nom: String(nom || '').trim().slice(0, 40) || 'Équipe ' + (t.equipes.length + 1), joueurs: String(joueurs || '').trim().slice(0, 80) };
+    // Ajoutée à la table de marque : elle est là.
+    if (pointageActif(t)) e.arrivee = Date.now();
+    if (avecPoules(t)) {
+      const tailles = Array.from({ length: r.nbPoules }, (_, p) => t.equipes.filter((x) => x.poule === p && !x.abandon).length);
+      e.poule = tailles.indexOf(Math.min(...tailles));
+    }
+    t.equipes.push(e);
+    r.nbEquipes = t.equipes.length;
+    if (!t.matchs.length) return e;
+    if (estSuisse(t)) {
+      apparierSuisse(t);
+    } else {
+      let ordre = Math.max(0, ...t.matchs.map((m) => m.ordre || 0));
+      categoriesJouees(r).forEach((c) => {
+        const adversaires = t.equipes.filter((x) => x !== e && !x.abandon && (!avecPoules(t) || x.poule === e.poule));
+        let choisis = adversaires;
+        if (!c.tous) {
+          const nb = new Map();
+          t.matchs.forEach((m) => { if (m.categorie === c.cle && m.phase !== 'finale') [m.a, m.b].forEach((x) => nb.set(x, (nb.get(x) || 0) + 1)); });
+          choisis = adversaires.slice().sort((x, y) => (nb.get(x.id) || 0) - (nb.get(y.id) || 0)).slice(0, c.k);
+        }
+        choisis.forEach((x) => {
+          const m = { id: 'm' + uid(6), numero: null, ordre: ++ordre, a: e.id, b: x.id, statut: 'attente', terrain: null, debut: null, fin: null, sets: [], categorie: c.cle };
+          if (avecPoules(t)) m.poule = e.poule;
+          t.matchs.push(m);
+        });
+      });
+    }
+    if (appelAutoActif(t) && demarre(t)) remplirTerrains(t);
+    return e;
+  }
+
+  // Supprime un match (pas en cours, pas de phase finale). En gagnants contre gagnants, une rencontre
+  // supprimée avant d'être jouée n'est plus proposée par l'appariement automatique (t.interdits).
+  function supprimerMatch(t, id) {
+    const m = t.matchs.find((x) => x.id === id);
+    if (!m || m.phase === 'finale' || m.statut === 'en_cours') return false;
+    t.matchs = t.matchs.filter((x) => x !== m);
+    if (estSuisse(t)) {
+      if (m.statut === 'attente') t.interdits = enTableau(t.interdits).concat([m.a + '|' + m.b]);
+      apparierSuisse(t);
+    }
+    if (appelAutoActif(t) && demarre(t)) remplirTerrains(t);
+    return true;
   }
 
   /* ---------- Match imposé par l'organisateur ---------- */
@@ -2676,7 +2759,7 @@
     REGLAGES_DEFAUT, LIBELLES_STATUT, plafondAuto, CATEGORIES, categorieVisible, categoriesJouees, nomCategorie, categorieMatch, categorieFinale,
     uid, esc, entier,
     nouveauTournoi, ajusterEquipes, equipe, lireListeEquipes, nomEquipe, statut, texteFormat,
-    estSuisse, apparierSuisse, apresPointage, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,
+    estSuisse, apparierSuisse, apresPointage, ajouterEquipe, supprimerMatch, appelerTable, finAppelTable, appelsTable, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,
     verifierFormat, paires, ordonner, genererMatchs,
     paiementActif, marquerPaye, annulerPaiement, bilanPaiements, texteEuros,
     matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
