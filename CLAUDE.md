@@ -185,6 +185,12 @@ commandes, commits et textes du site.
   le plafond `ceil((matchs + 1) / (équipes - 1))` de l'une des deux, la vérification de fin de tournoi est
   coupée au-delà d'un adversaire chacun (`e.libre`). Ajouter une équipe : la liste des adversaires
   recommence au besoin.
+- Matchs simultanés (`reglages.simultanes`, case « Une équipe peut jouer un simple et un double en même
+  temps », demandée par Julien : ses équipes ont plusieurs joueurs) : l'occupation se compte par équipe et
+  par catégorie (`occupation(t)`, `occupationEnCours`, `estOccupe`, `equipeOccupee`, clé `équipe#catégorie`,
+  aussi pour les équipes réservées par une priorité et pour le repos, `finDe`). Jamais deux matchs de la
+  même catégorie à la fois. Téléphone : un bloc par match en cours (`enCoursListe`), boutons d'envoi de
+  score avec `data-id`, alerte d'appel dès qu'un nouveau match de l'équipe commence. Règles : phrase dédiée.
 - Corriger un nom d'équipe : liste des équipes des Réglages puis Enregistrer, à tout moment (matchs et
   scores gardés, dit dans la note de la liste).
 - Règles du tournoi : `reglesTournoi(t)` les écrit à partir des réglages seuls (rien d'autre que ce que

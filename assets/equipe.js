@@ -62,9 +62,11 @@
 
   function verifierAppel() {
     if (!t || !equipeId) return;
-    const m = t.matchs.find((x) => x.statut === 'en_cours' && (x.a === equipeId || x.b === equipeId));
-    const actuel = m ? m.id : null;
-    if (dernierAppel !== undefined && actuel && actuel !== dernierAppel && alerteVoulue()) {
+    // Matchs en cours de l'équipe (plusieurs avec les matchs simultanés) : alerte dès qu'un nouveau commence.
+    const ids = t.matchs.filter((x) => x.statut === 'en_cours' && (x.a === equipeId || x.b === equipeId)).map((x) => x.id);
+    const actuel = ids.length ? ids.sort().join(',') : null;
+    const avant = dernierAppel ? dernierAppel.split(',') : [];
+    if (dernierAppel !== undefined && ids.some((x) => !avant.includes(x)) && alerteVoulue()) {
       BT.bip();
       setTimeout(BT.bip, 1300);
       if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]);
@@ -234,7 +236,7 @@
     const moi = propositionDe(m.id, e.id);
     const autre = propositionDe(m.id, adversaire);
     if (!moi) {
-      return '<div class="actions" style="margin-top:14px"><button type="button" class="bouton principal grand" data-action="ouvrir">Envoyer le score</button></div>'
+      return '<div class="actions" style="margin-top:14px"><button type="button" class="bouton principal grand" data-action="ouvrir" data-id="' + m.id + '">Envoyer le score</button></div>'
         + (autre ? '<p class="note" style="margin:8px 0 0">' + nom(adversaire) + ' a envoyé ' + esc(texteSets(versMoi(autre.sets, m, e.id))) + '. Envoie le tien pour confirmer.</p>' : '');
     }
     let etat = 'En attente de validation par un organisateur.';
@@ -245,8 +247,8 @@
     }
     return '<div class="envoye"><div class="envoye-score">Score envoyé ' + esc(texteSets(versMoi(moi.sets, m, e.id))) + '</div>'
       + '<p style="margin:4px 0 10px">' + etat + '</p>'
-      + '<div class="actions"><button type="button" class="bouton petit" data-action="modifier">Modifier</button>'
-      + '<button type="button" class="bouton petit danger" data-action="retirer">Annuler l’envoi</button></div></div>';
+      + '<div class="actions"><button type="button" class="bouton petit" data-action="modifier" data-id="' + m.id + '">Modifier</button>'
+      + '<button type="button" class="bouton petit danger" data-action="retirer" data-id="' + m.id + '">Annuler l’envoi</button></div></div>';
   }
 
   // Après un message d'erreur, le curseur revient dans le formulaire (premier score vide), ou sur
@@ -320,7 +322,9 @@
       return x && x.heure ? BT.heure(x.heure) : null;
     };
     const aJouer = ordre.filter((m) => m.a === e.id || m.b === e.id);
-    const enCours = mes.find((m) => m.statut === 'en_cours');
+    // Avec les matchs simultanés, une équipe peut avoir plusieurs matchs en cours (un simple et un double).
+    const enCoursListe = mes.filter((m) => m.statut === 'en_cours').sort((x, y) => (x.debut || 0) - (y.debut || 0));
+    const enCours = enCoursListe[0];
     // Pointage à l'arrivée : l'équipe (ou un adversaire) pas encore pointée bloque ses matchs.
     const pointage = BT.pointageActif(t);
     const absente = pointage && !e.arrivee && !e.abandon;
@@ -332,7 +336,7 @@
       ? 'tes adversaires suivants ne sont pas encore arrivés : ' + listeEt(nomsAttendus) + '.'
       : 'ton adversaire suivant, ' + (nomsAttendus[0] || '') + ', n’est pas encore arrivé.';
     const joues = mes.filter((m) => m.statut === 'termine').sort((x, y) => (y.fin || 0) - (x.fin || 0));
-    if (envoi && (!enCours || envoi.matchId !== enCours.id)) envoi = null;
+    if (envoi && !enCoursListe.some((m) => m.id === envoi.matchId)) envoi = null;
     // Gagnants contre gagnants : matchs de l'équipe pas encore créés (adversaire choisi au fil des résultats).
     const suisseAVenir = BT.matchsSuisseAVenir(t, e.id);
 
@@ -470,7 +474,7 @@
         + '</section>';
     }
 
-    if (enCours) {
+    enCoursListe.forEach((enCours) => {
       h += '<section class="prochain prochain--en_cours"><div class="prochain-titre"><span class="point-direct"></span>'
         + (enCours.phase === 'finale' ? esc(BT.etiquetteMatch(t, enCours)) + ' en cours' : 'Ton match en cours') + ', n° ' + BT.numero(t, enCours) + categorie(enCours) + '</div>'
         + '<div class="prochain-adversaire">contre ' + nom(adversaire(enCours)) + '</div>'
@@ -478,7 +482,7 @@
         + '<p class="note" style="margin:6px 0 0">Commencé à ' + BT.heure(enCours.debut) + '</p>'
         + blocEnvoi(enCours, e)
         + '</section>';
-    }
+    });
     if (prochain) {
       const vers = heurePrevue(prochain);
       h += '<section class="prochain' + (enCours ? ' prochain--suivant' : '') + '"><div class="prochain-titre">Ton prochain match'
@@ -1182,7 +1186,8 @@
     if (versVue) { changerVue(versVue.dataset.vue); return; }
     const el = e.target.closest('[data-action]');
     if (!el || !t) return;
-    const enCours = t.matchs.find((m) => m.statut === 'en_cours' && (m.a === equipeId || m.b === equipeId));
+    const enCours = (el.dataset.id && t.matchs.find((m) => m.id === el.dataset.id && m.statut === 'en_cours'))
+      || t.matchs.find((m) => m.statut === 'en_cours' && (m.a === equipeId || m.b === equipeId));
     switch (el.dataset.action) {
       case 'ouvrir':
         if (enCours) envoi = { matchId: enCours.id, saisie: [], confirmer: false, message: null };

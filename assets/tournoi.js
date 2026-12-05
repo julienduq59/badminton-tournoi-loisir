@@ -155,10 +155,9 @@
     return c ? '<span class="match-cat match-cat--' + esc(m.categorie) + '">' + esc(c) + '</span>' : '';
   }
 
+  // Équipes sur un terrain (par catégorie avec les matchs simultanés) : BT.estOccupe(s, m).
   function equipesOccupees() {
-    const s = new Set();
-    BT.matchsEnCours(t).forEach((m) => { s.add(m.a); s.add(m.b); });
-    return s;
+    return BT.occupationEnCours(t);
   }
 
   let minuterieToast = null;
@@ -656,9 +655,9 @@
       return;
     }
     const occupees = equipesOccupees();
-    const libresDeJouer = (m) => !occupees.has(m.a) && !occupees.has(m.b);
+    const libresDeJouer = (m) => !BT.estOccupe(occupees, m);
     const appelables = BT.matchsAppelables(t);
-    const reservees = BT.equipesReservees(appelables);
+    const reservees = BT.equipesReservees(appelables, occupees);
     const appelPossible = appelables.some((m) => libresDeJouer(m) && !BT.bloqueParPriorite(m, reservees));
     // Terrain libre parce que les équipes libres attendent leur match prioritaire, ou une équipe pas arrivée.
     const attendPriorite = !appelPossible && appelables.some((m) => libresDeJouer(m) && BT.bloqueParPriorite(m, reservees));
@@ -778,14 +777,14 @@
     if (m.statut === 'attente' && m.priorite) {
       etat += ' <span class="etiquette etiquette--priorite">Prioritaire</span>';
       // Il part dès que ses deux équipes sont libres : on dit laquelle joue encore.
-      const enJeu = [m.a, m.b].filter((x) => (o.occupees || equipesOccupees()).has(x));
+      const enJeu = [m.a, m.b].filter((x) => BT.equipeOccupee(o.occupees || equipesOccupees(), x, m));
       if (enJeu.length) etat += ' <span class="etiquette">' + enJeu.map(nom).join(' et ') + (enJeu.length > 1 ? ' jouent' : ' joue') + ' encore</span>';
     }
     else if (m.statut === 'attente' && m.reporte) etat += ' <span class="etiquette">Reporté</span>';
 
     const libres = o.libres || BT.terrainsLibres(t);
     const occupees = o.occupees || equipesOccupees();
-    const jouable = m.statut === 'attente' && libres.length && !occupees.has(m.a) && !occupees.has(m.b);
+    const jouable = m.statut === 'attente' && libres.length && !BT.estOccupe(occupees, m);
     const actions = [];
     if (o.compact) {
       if (jouable) actions.push('<button type="button" class="bouton petit principal" data-action="jouer" data-id="' + m.id + '">Jouer sur le terrain ' + libres[0] + '</button>');
@@ -1240,6 +1239,7 @@
       + '<p class="note r-note">Le site prévoit le minimum pour chaque équipe. Avec un nombre impair d’équipes, une équipe joue un match de plus, sans dépasser le maximum.</p>'
       + '</div>'
       + caseHtml('r-revanches', r.revanches, 'Une équipe peut rencontrer plusieurs fois la même (utile avec peu d’équipes)')
+      + caseHtml('r-simultanes', r.simultanes, 'Une équipe peut jouer un simple et un double en même temps (avec des joueurs différents)')
       + '<p class="note r-note" id="r-revanches-aide" hidden></p>'
       + '<p class="erreur-champ" id="r-matchs-erreur" hidden></p>'
       + '</section>'
@@ -1671,6 +1671,7 @@
       case 'r-simples-separes': r.simplesSepares = cible.checked; break;
       case 'r-doubles-separes': r.doublesSepares = cible.checked; break;
       case 'r-revanches': r.revanches = cible.checked; break;
+      case 'r-simultanes': r.simultanes = cible.checked; break;
       case 'r-finale-cat': r.finaleCategorie = v; break;
       case 'r-format': r.format = v === 'poules' || v === 'suisse' ? v : 'championnat'; break;
       case 'r-suisse-matchs': { const k = BT.entier(v, 1, 63, null); if (k) r.matchsSuisse = k; break; }
@@ -2525,10 +2526,9 @@
       case 'jouer':
         agir((tt) => {
           const x = trouver(tt, matchId);
-          const occupees = new Set();
-          BT.matchsEnCours(tt).forEach((y) => { occupees.add(y.a); occupees.add(y.b); });
+          const occupees = BT.occupationEnCours(tt);
           const libres = BT.terrainsLibres(tt);
-          if (!x || x.statut !== 'attente' || !libres.length || occupees.has(x.a) || occupees.has(x.b)) return false;
+          if (!x || x.statut !== 'attente' || !libres.length || BT.estOccupe(occupees, x)) return false;
           const avant = BT.demarre(tt);
           BT.lancer(tt, x, libres[0]);
           if (!avant && BT.appelAutoActif(tt)) BT.remplirTerrains(tt);

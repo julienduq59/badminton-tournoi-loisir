@@ -49,6 +49,7 @@
     ecartSuisse: 1,           // système suisse : écart de victoires accepté entre deux adversaires
     categorieSuisse: 'double', // système suisse : catégorie des matchs
     revanches: false,         // une équipe peut rencontrer plusieurs fois la même (peu d'équipes)
+    simultanes: false,        // une équipe peut jouer en même temps des matchs de catégories différentes
     nbPoules: 3,
     phaseFinale: 0,          // championnat : nombre d'équipes qualifiées (0 = pas de phase finale)
     qualifiesParPoule: 2,    // poules : qualifiés par poule (0 = pas de phase finale)
@@ -1150,17 +1151,35 @@
     return pointageActif(t) ? matchsEnAttente(t).filter((m) => !matchPointe(t, m)) : [];
   }
 
+  // Équipes occupées par un match. D'habitude une équipe ne joue qu'un match à la fois. Avec le réglage
+  // « simultanes », elle peut jouer en même temps des matchs de catégories différentes (un simple et un
+  // double, avec des joueurs différents) : l'occupation se compte alors par équipe et par catégorie.
+  function occupation(t) {
+    const s = new Set();
+    s.cat = !!(t && t.reglages && t.reglages.simultanes);
+    return s;
+  }
+  const cleOccupation = (s, equipe, m) => (s.cat ? equipe + '#' + (m.categorie || '') : equipe);
+  const estOccupe = (s, m) => s.has(cleOccupation(s, m.a, m)) || s.has(cleOccupation(s, m.b, m));
+  const equipeOccupee = (s, equipe, m) => s.has(cleOccupation(s, equipe, m));
+  const occuper = (s, m) => { s.add(cleOccupation(s, m.a, m)); s.add(cleOccupation(s, m.b, m)); };
+  const liberer = (s, m) => { s.delete(cleOccupation(s, m.a, m)); s.delete(cleOccupation(s, m.b, m)); };
+  function occupationEnCours(t) {
+    const s = occupation(t);
+    matchsEnCours(t).forEach((m) => occuper(s, m));
+    return s;
+  }
+
   // Équipes d'un match prioritaire qui attend : gardées pour lui. Sans cela, quand l'une des deux
   // joue encore, l'autre part sur un autre match dès qu'un terrain se libère, et les deux ne sont
   // jamais libres en même temps : le match prioritaire n'était plus appelé.
-  function equipesReservees(attente) {
+  function equipesReservees(attente, parCategorie) {
     const reservees = new Set();
-    attente.forEach((m) => {
-      if (m.priorite) { reservees.add(m.a); reservees.add(m.b); }
-    });
+    reservees.cat = !!(parCategorie && parCategorie.cat !== undefined ? parCategorie.cat : parCategorie);
+    attente.forEach((m) => { if (m.priorite) occuper(reservees, m); });
     return reservees;
   }
-  const bloqueParPriorite = (m, reservees) => !m.priorite && (reservees.has(m.a) || reservees.has(m.b));
+  const bloqueParPriorite = (m, reservees) => !m.priorite && estOccupe(reservees, m);
 
   // Choisit le prochain match parmi ceux dont les deux équipes sont libres :
   // d'abord les matchs mis en priorité par un organisateur (leurs équipes ne partent pas jouer
@@ -1169,9 +1188,9 @@
   function choisir(attente, occupees, eviter, joues, pret) {
     let meilleur = null;
     let cleMeilleure = null;
-    const reservees = equipesReservees(attente);
+    const reservees = equipesReservees(attente, occupees);
     for (const m of attente) {
-      if (occupees.has(m.a) || occupees.has(m.b)) continue;
+      if (estOccupe(occupees, m)) continue;
       if (bloqueParPriorite(m, reservees)) continue;
       if (pret && !pret(m)) continue;
       const cle = [
@@ -1211,8 +1230,7 @@
 
   function prendre(m, attente, occupees, joues) {
     attente.splice(attente.indexOf(m), 1);
-    occupees.add(m.a);
-    occupees.add(m.b);
+    occuper(occupees, m);
     joues.set(m.a, (joues.get(m.a) || 0) + 1);
     joues.set(m.b, (joues.get(m.b) || 0) + 1);
   }
@@ -1281,14 +1299,22 @@
   }
 
   // Heure de fin du dernier match joué sur un terrain par chaque équipe.
+  // Avec les matchs simultanés, le repos se compte par équipe et par catégorie (finDe).
   function finsParEquipe(t) {
     const fins = new Map();
+    const s = occupation(t);
     t.matchs.forEach((m) => {
       if (m.statut !== 'termine' || !m.fin || !m.debut) return;
-      [m.a, m.b].forEach((e) => fins.set(e, Math.max(fins.get(e) || 0, m.fin)));
+      [m.a, m.b].forEach((e) => {
+        fins.set(e, Math.max(fins.get(e) || 0, m.fin));
+        if (s.cat) { const k = cleOccupation(s, e, m); fins.set(k, Math.max(fins.get(k) || 0, m.fin)); }
+      });
     });
+    fins.cat = s.cat;
     return fins;
   }
+  // Fin du dernier match d'une équipe qui compte pour le match m (sa catégorie avec les matchs simultanés).
+  const finDe = (fins, equipe, m) => fins.get(fins.cat ? equipe + '#' + (m.categorie || '') : equipe) || 0;
 
   // Temps d'attente (ms) avant qu'un match aux équipes libres puisse être appelé :
   // 0 s'il y en a un tout de suite, null s'il n'y en a aucun ou sans repos minimum.
@@ -1296,18 +1322,17 @@
     const R = reposMs(t);
     if (!R) return null;
     maintenant = maintenant || Date.now();
-    const occupees = new Set();
-    matchsEnCours(t).forEach((m) => { occupees.add(m.a); occupees.add(m.b); });
+    const occupees = occupationEnCours(t);
     const fins = finsParEquipe(t);
     let min = null;
     const appelables = matchsAppelables(t);
-    const reservees = equipesReservees(appelables);
+    const reservees = equipesReservees(appelables, occupees);
     // Un match reporté attend la fin d'un autre match ; s'il n'y en a plus en cours, il est appelé
     // à la fin du repos comme les autres (sinon il ne le serait jamais).
     const rienEnJeu = !occupees.size;
     appelables.forEach((m) => {
-      if ((m.reporte && !rienEnJeu) || occupees.has(m.a) || occupees.has(m.b) || bloqueParPriorite(m, reservees)) return;
-      const pret = Math.max(fins.get(m.a) || 0, fins.get(m.b) || 0) + R;
+      if ((m.reporte && !rienEnJeu) || estOccupe(occupees, m) || bloqueParPriorite(m, reservees)) return;
+      const pret = Math.max(finDe(fins, m.a, m), finDe(fins, m.b, m)) + R;
       const reste = Math.max(0, pret - maintenant);
       min = min === null ? reste : Math.min(min, reste);
     });
@@ -1319,14 +1344,13 @@
   function remplirTerrains(t, eviter, seulement, exclus, ignorerRepos) {
     if (estSuisse(t)) apparierSuisse(t);
     eviter = eviter || sortiesDuTerrain(t);
-    const occupees = new Set();
-    matchsEnCours(t).forEach((m) => { occupees.add(m.a); occupees.add(m.b); });
+    const occupees = occupationEnCours(t);
     const attente = matchsAppelables(t).filter((m) => !exclus || !exclus.has(m.id));
     const joues = compterJoues(t);
     const R = ignorerRepos ? 0 : reposMs(t);
     const fins = R ? finsParEquipe(t) : null;
     const maintenant = Date.now();
-    const pret = R ? (m) => (fins.get(m.a) || 0) + R <= maintenant && (fins.get(m.b) || 0) + R <= maintenant : null;
+    const pret = R ? (m) => finDe(fins, m.a, m) + R <= maintenant && finDe(fins, m.b, m) + R <= maintenant : null;
     const appeles = [];
     const cibles = terrainsLibres(t).filter((n) => !seulement || seulement.includes(n));
     for (const terrain of cibles) {
@@ -1372,15 +1396,15 @@
     let places = enJeu.filter((x) => x.compte).length;
     // Les matchs d'une équipe pas encore arrivée ne sont pas prévus : on ne sait pas quand elle viendra.
     const attente = matchsAppelables(t);
-    const occupees = new Set();
-    enJeu.forEach(({ m }) => { occupees.add(m.a); occupees.add(m.b); });
+    const occupees = occupation(t);
+    enJeu.forEach(({ m }) => occuper(occupees, m));
     const joues = compterJoues(t);
     // Le repos minimum ne compte dans la prévision que si l'on connaît la durée des matchs.
     const R = D ? reposMs(t) : 0;
     const fins = R ? finsParEquipe(t) : new Map();
     let eviter = sortiesDuTerrain(t);
     let horloge = maintenant;
-    const pret = R ? (m) => (fins.get(m.a) || 0) + R <= horloge && (fins.get(m.b) || 0) + R <= horloge : null;
+    const pret = R ? (m) => finDe(fins, m.a, m) + R <= horloge && finDe(fins, m.b, m) + R <= horloge : null;
     // Un match reporté ne revient qu'à la fin d'un match (pas tout de suite, ni à la fin d'un repos).
     let apresFin = false;
     const sansReporte = (m) => !m.reporte && (!pret || pret(m));
@@ -1399,10 +1423,10 @@
         // Des équipes libres se reposent encore : on avance jusqu'à la fin de leur repos.
         if (R) {
           let prochain = null;
-          const reservees = equipesReservees(attente);
+          const reservees = equipesReservees(attente, occupees);
           attente.forEach((x) => {
-            if (x.reporte || occupees.has(x.a) || occupees.has(x.b) || bloqueParPriorite(x, reservees)) return;
-            const p = Math.max(fins.get(x.a) || 0, fins.get(x.b) || 0) + R;
+            if (x.reporte || estOccupe(occupees, x) || bloqueParPriorite(x, reservees)) return;
+            const p = Math.max(finDe(fins, x.a, x), finDe(fins, x.b, x)) + R;
             if (prochain === null || p < prochain) prochain = p;
           });
           if (prochain !== null && prochain > horloge && (!enJeu.length || prochain < enJeu[0].fin)) {
@@ -1419,9 +1443,13 @@
       }
       if (fini.compte) places--;
       horloge = Math.max(horloge, fini.fin);
-      occupees.delete(fini.m.a);
-      occupees.delete(fini.m.b);
-      if (R) { fins.set(fini.m.a, fini.fin); fins.set(fini.m.b, fini.fin); }
+      liberer(occupees, fini.m);
+      if (R) {
+        [fini.m.a, fini.m.b].forEach((x) => {
+          fins.set(x, fini.fin);
+          if (fins.cat) fins.set(x + '#' + (fini.m.categorie || ''), fini.fin);
+        });
+      }
       eviter = new Set([fini.m.a, fini.m.b]);
       apresFin = true;
     }
@@ -2599,7 +2627,7 @@
     app.push(r.appelAuto
       ? 'Les matchs sont appelés au fur et à mesure que les terrains se libèrent. Chaque match a un numéro.'
       : 'Les organisateurs appellent les matchs au fur et à mesure que les terrains se libèrent. Chaque match a un numéro.');
-    app.push('Une équipe ne joue qu’un match à la fois. Le site évite de faire rejouer tout de suite une équipe qui sort du terrain, puis fait passer celles qui ont le moins joué. Les organisateurs peuvent faire passer un match en priorité, ou imposer un match entre deux équipes.');
+    app.push((r.simultanes ? 'Une équipe peut jouer en même temps des matchs de types différents (par exemple un simple et un double), avec des joueurs différents. Elle ne joue jamais deux matchs du même type à la fois.' : 'Une équipe ne joue qu’un match à la fois.') + ' Le site évite de faire rejouer tout de suite une équipe qui sort du terrain, puis fait passer celles qui ont le moins joué. Les organisateurs peuvent faire passer un match en priorité, ou imposer un match entre deux équipes.');
     if (r.pointage) app.push('À ton arrivée, signale-toi sur ton téléphone (bouton « On est arrivés » sur la page de ton équipe) ou à la table de marque. Les matchs de ton équipe ne sont appelés qu’une fois pointée.');
     app.push('Quand ton match est appelé, il s’affiche sur l’écran de la salle et sur ton téléphone, avec le numéro du terrain.');
     sections.push({ titre: 'Appel des matchs', lignes: app });
@@ -2821,7 +2849,7 @@
     estSuisse, apparierSuisse, apresPointage, ajouterEquipe, supprimerMatch, appelerTable, finAppelTable, appelsTable, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,
     verifierFormat, paires, revanchesPermises, MAX_MATCHS_REVANCHES, ordonner, genererMatchs,
     paiementActif, marquerPaye, annulerPaiement, bilanPaiements, texteEuros,
-    matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, terrainsEchauffement, terrainEchauffement, echaufferTerrain, equipesEchauffement, rangerTerrains, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
+    matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, occupation, occupationEnCours, estOccupe, equipeOccupee, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, terrainsEchauffement, terrainEchauffement, echaufferTerrain, equipesEchauffement, rangerTerrains, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
     numero, numeroActuel, attenteRepos,
     planifier, dureeMatch, dureeReglee, dureeSelonFormat, finEstimee, dureeEstimee, heureDuJour, texteHeure, lireHeure, heureFinSalle, depassementSalle, solutionsHoraires, prioriser,
     resultat, texteScore, verifierSet, verifierScore, enregistrerScore,
