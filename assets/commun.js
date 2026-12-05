@@ -282,7 +282,7 @@
     if (n < 2) return 'Il faut au moins 2 équipes.';
     if (k < 1) return 'Chaque équipe doit jouer au moins 1 match.';
     if (revanches) return k > MAX_MATCHS_REVANCHES ? 'Chaque équipe peut jouer au plus ' + MAX_MATCHS_REVANCHES + ' matchs.' : null;
-    if (k > n - 1) return 'Avec ' + n + ' équipes, chaque équipe peut jouer au plus ' + (n - 1) + ' matchs.';
+    if (k > n - 1) return 'Avec ' + n + ' équipes, chaque équipe peut jouer au plus ' + (n - 1) + ' matchs. Pour en jouer plus, coche « Une équipe peut rencontrer plusieurs fois la même » juste en dessous.';
     return null;
   }
 
