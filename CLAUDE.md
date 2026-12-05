@@ -170,6 +170,23 @@ commandes, commits et textes du site.
   carte « Tout est prêt ». Calcul mis en cache par état des réglages (`solutionsPour`).
 - Terrains fermés : `t.fermes` (numéros), `fermerTerrain` / `ouvrirTerrain`, exclus de `terrainsLibres`,
   `planifier` et `finEstimee` comptent `nbTerrainsOuverts(t)`. Un match en cours finit sur un terrain fermé.
+- Terrains d'échauffement (demandés par Julien) : `t.echauffement` (numéros), `echaufferTerrain` (bouton
+  « Garder pour l'échauffement » d'un terrain libre, « Remettre pour les matchs » = `ouvrirTerrain`).
+  `terrainsFermes` rend fermés et échauffement (aucun match n'y est appelé), `terrainEchauffement` /
+  `terrainsEchauffement` pour l'affichage, `rangerTerrains` nettoie les deux listes.
+  `equipesEchauffement(t)` : équipes des 2 prochains matchs (`prochains`) pas sur un terrain, affichées sur
+  la carte du terrain et sur l'écran ; leur téléphone dit « Tu peux t'échauffer sur le terrain N ».
+- Revanches (`reglages.revanches`, case « Une équipe peut rencontrer plusieurs fois la même », demandée
+  par Julien pour un tournoi de 6 équipes) : jusqu'à `MAX_MATCHS_REVANCHES` (40) matchs par équipe au lieu
+  de n - 1 (`verifierFormat(n, k, revanches)`, `limiteMatchs` dans les réglages). `paires` recommence les
+  distances (n impair) ou les tours du cercle (n pair) : avec k = 2 (n - 1), chaque paire joue deux fois.
+  Décocher « Contre toutes les autres » pour saisir le nombre. Gagnants contre gagnants : `etatSuisse`
+  compte les rencontres (`fois`) ; `rejoue(x, y)` est vrai quand la paire a déjà joué autant de fois que
+  le plafond `ceil((matchs + 1) / (équipes - 1))` de l'une des deux, la vérification de fin de tournoi est
+  coupée au-delà d'un adversaire chacun (`e.libre`). Ajouter une équipe : la liste des adversaires
+  recommence au besoin.
+- Corriger un nom d'équipe : liste des équipes des Réglages puis Enregistrer, à tout moment (matchs et
+  scores gardés, dit dans la note de la liste).
 - Règles du tournoi : `reglesTournoi(t)` les écrit à partir des réglages seuls (rien d'autre que ce que
   le site applique ; nuls d'après `nulsReglages(r)`, pas d'après les résultats), plus
   `reglages.reglesPerso` (texte des organisateurs). Organisateur : onglet « Règles »

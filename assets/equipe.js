@@ -373,7 +373,13 @@
     const suivantAppele = matchSuivantAppele();
     if (suivantAppele) {
       h += '<div class="annonce-equipe annonce-equipe--preavis">Prépare-toi, ton match est le prochain appelé'
-        + '<small>Contre ' + nom(adversaire(suivantAppele)) + '. Le numéro du terrain s’affiche dès l’appel.</small></div>';
+        + '<small>Contre ' + nom(adversaire(suivantAppele)) + '. Le numéro du terrain s’affiche dès l’appel.'
+        + (BT.terrainsEchauffement(t).length ? ' Tu peux t’échauffer sur le terrain ' + BT.terrainsEchauffement(t).join(' ou ') + '.' : '') + '</small></div>';
+    }
+    // Terrain d'échauffement : l'équipe joue bientôt et n'est pas sur un terrain.
+    else if (BT.statut(t) === 'en_cours' && BT.equipesEchauffement(t).includes(equipeId)) {
+      h += '<div class="annonce-equipe annonce-equipe--preavis">Tu joues bientôt'
+        + '<small>Tu peux t’échauffer sur le terrain ' + BT.terrainsEchauffement(t).join(' ou ') + '.</small></div>';
     }
     // Forfait : l'équipe doit aller voir l'organisation (abandon, ou son dernier match perdu par forfait,
     // tant qu'elle n'est pas de nouveau sur un terrain).

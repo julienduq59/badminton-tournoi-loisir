@@ -48,6 +48,7 @@
     matchsSuisse: 5,          // système suisse : matchs par équipe
     ecartSuisse: 1,           // système suisse : écart de victoires accepté entre deux adversaires
     categorieSuisse: 'double', // système suisse : catégorie des matchs
+    revanches: false,         // une équipe peut rencontrer plusieurs fois la même (peu d'équipes)
     nbPoules: 3,
     phaseFinale: 0,          // championnat : nombre d'équipes qualifiées (0 = pas de phase finale)
     qualifiesParPoule: 2,    // poules : qualifiés par poule (0 = pas de phase finale)
@@ -277,12 +278,18 @@
   /* ---------- Calendrier ---------- */
 
   // Retourne un message si le nombre de matchs par équipe est impossible.
-  function verifierFormat(n, k) {
+  function verifierFormat(n, k, revanches) {
     if (n < 2) return 'Il faut au moins 2 équipes.';
     if (k < 1) return 'Chaque équipe doit jouer au moins 1 match.';
+    if (revanches) return k > MAX_MATCHS_REVANCHES ? 'Chaque équipe peut jouer au plus ' + MAX_MATCHS_REVANCHES + ' matchs.' : null;
     if (k > n - 1) return 'Avec ' + n + ' équipes, chaque équipe peut jouer au plus ' + (n - 1) + ' matchs.';
     return null;
   }
+
+  // Avec les revanches, nombre de matchs par équipe au plus (dans une catégorie, ou en système suisse).
+  const MAX_MATCHS_REVANCHES = 40;
+  // Réglage « une équipe peut rencontrer plusieurs fois la même ».
+  const revanchesPermises = (r) => !!(r && r.revanches);
 
   // Nombre impair d'équipes et de matchs : impossible que toutes jouent exactement k matchs
   // (les matchs se jouent à deux). Chaque équipe en joue au moins k, une seule en joue k + 1.
@@ -319,16 +326,20 @@
         tourne.unshift(tourne.pop());
       }
     } else {
-      // Nombre impair : chaque équipe rencontre ses voisines à distance 1, 2… k/2.
+      // Nombre impair : chaque équipe rencontre ses voisines à distance 1, 2… k/2. Au-delà de (n - 1) / 2
+      // (revanches permises), les distances recommencent à 1 : chaque adversaire est rencontré une fois
+      // de plus.
+      const h = (n - 1) / 2;
+      const distance = (d) => ((d - 1) % h) + 1;
       const pairs = k - (k % 2);
       for (let d = 1; d <= pairs / 2; d++) {
-        for (let i = 0; i < n; i++) res.push([i, (i + d) % n]);
+        for (let i = 0; i < n; i++) res.push([i, (i + distance(d)) % n]);
       }
       if (k % 2 === 1) {
         // Un tour de plus sur une distance encore libre, première avec n (cycle de toutes les équipes) :
         // les équipes jouent deux par deux le long du cycle, la dernière joue contre la première.
-        let d = pairs / 2 + 1;
-        while (pgcd(d, n) !== 1) d++;
+        let d = distance(pairs / 2 + 1);
+        while (pgcd(d, n) !== 1) d = d % h + 1;
         const debut = ((plus || 0) % n + n) % n;
         const cycle = Array.from({ length: n }, (_, i) => (debut + i * d) % n);
         for (let i = 0; i + 1 < n; i += 2) res.push([cycle[i], cycle[i + 1]]);
@@ -417,7 +428,8 @@
     if (r.format === 'suisse') {
       const R = Number(r.matchsSuisse) || 0;
       if (R < 1) return 'Chaque équipe doit jouer au moins 1 match.';
-      if (R > n - 1) return 'Avec ' + n + ' équipes, chaque équipe peut jouer au plus ' + (n - 1) + ' match' + (n - 1 > 1 ? 's' : '') + ', sinon des équipes se rencontreraient deux fois.';
+      if (revanchesPermises(r) && R > MAX_MATCHS_REVANCHES) return 'Chaque équipe peut jouer au plus ' + MAX_MATCHS_REVANCHES + ' matchs.';
+      if (!revanchesPermises(r) && R > n - 1) return 'Avec ' + n + ' équipes, chaque équipe peut jouer au plus ' + (n - 1) + ' match' + (n - 1 > 1 ? 's' : '') + ', sinon des équipes se rencontreraient deux fois. Coche « Une équipe peut rencontrer plusieurs fois la même » pour en jouer plus.';
       if (r.phaseFinale > n) return 'La phase finale demande ' + r.phaseFinale + ' équipes qualifiées, il n’y en a que ' + n + '.';
       return verifierFormatFinale(r, Number(r.phaseFinale) || 0);
     }
@@ -430,7 +442,7 @@
       for (const c of cats) {
         if (c.tous) continue;
         for (const taille of tailles) {
-          const e = verifierFormat(taille, c.k) || verifierMaximum(taille, c, true);
+          const e = verifierFormat(taille, c.k, revanchesPermises(r)) || verifierMaximum(taille, c, true);
           if (e) return 'En ' + c.nom.toLowerCase() + ', dans une poule de ' + taille + ' équipes : ' + e.charAt(0).toLowerCase() + e.slice(1);
         }
       }
@@ -443,7 +455,7 @@
     }
     for (const c of cats) {
       if (c.tous) continue;
-      const e = verifierFormat(n, c.k) || verifierMaximum(n, c, false);
+      const e = verifierFormat(n, c.k, revanchesPermises(r)) || verifierMaximum(n, c, false);
       if (e) return 'En ' + c.nom.toLowerCase() + ' : ' + e.charAt(0).toLowerCase() + e.slice(1);
     }
     if (r.phaseFinale > n) return 'La phase finale demande ' + r.phaseFinale + ' équipes qualifiées, il n’y en a que ' + n + '.';
@@ -542,18 +554,18 @@
   function etatSuisse(t) {
     const nb = new Map();
     const occupe = new Set();
-    const deja = new Set();
+    const deja = new Map();
+    const rencontre = (x, y) => { deja.set(x + '|' + y, (deja.get(x + '|' + y) || 0) + 1); deja.set(y + '|' + x, (deja.get(y + '|' + x) || 0) + 1); };
     const derniereFin = new Map();
     t.matchs.forEach((m) => {
       if (m.phase === 'finale') return;
       [m.a, m.b].forEach((x) => nb.set(x, (nb.get(x) || 0) + 1));
       if (m.statut !== 'termine') { occupe.add(m.a); occupe.add(m.b); }
-      deja.add(m.a + '|' + m.b);
-      deja.add(m.b + '|' + m.a);
+      rencontre(m.a, m.b);
       if (m.statut === 'termine' && m.fin) [m.a, m.b].forEach((x) => derniereFin.set(x, Math.max(derniereFin.get(x) || 0, m.fin)));
     });
     // Rencontres retirées par l'organisateur : traitées comme déjà jouées.
-    enTableau(t.interdits).forEach((p) => { const [x, y] = String(p).split('|'); deja.add(x + '|' + y); deja.add(y + '|' + x); });
+    enTableau(t.interdits).forEach((p) => { const [x, y] = String(p).split('|'); rencontre(x, y); });
     const victoires = new Map(classement(t).map((l) => [l.equipe.id, l.V + l.N / 2]));
     const index = new Map(t.equipes.map((e, i) => [e.id, i]));
     const e = {
@@ -562,8 +574,17 @@
       actives: t.equipes.filter((x) => !x.abandon).map((x) => x.id),
       v: (id) => victoires.get(id) || 0,
       n: (id) => nb.get(id) || 0,
-      rejoue: (x, y) => deja.has(x + '|' + y),
+      fois: (x, y) => deja.get(x + '|' + y) || 0,
     };
+    // Revanches permises : une équipe peut rencontrer chaque adversaire une fois tous les (équipes - 1)
+    // matchs. Une rencontre est une « revanche » si l'une des deux équipes n'a pas encore rencontré ses
+    // autres adversaires autant de fois.
+    e.revanches = revanchesPermises(t.reglages);
+    const autres = Math.max(1, e.actives.length - 1);
+    const plafond = (z) => (e.revanches ? Math.max(1, Math.ceil((e.n(z) + 1) / autres)) : 1);
+    e.rejoue = (x, y) => e.fois(x, y) >= Math.min(plafond(x), plafond(y));
+    // Au-delà d'un adversaire chacun, la vérification de fin de tournoi ne s'applique plus.
+    e.libre = e.revanches && e.R > autres;
     // Priorité : l'équipe qui a le moins joué, puis celle qui attend depuis le plus longtemps, puis la liste.
     e.ordre = (x, y) => e.n(x) - e.n(y) || (derniereFin.get(x) || 0) - (derniereFin.get(y) || 0) || index.get(x) - index.get(y);
     return e;
@@ -576,7 +597,7 @@
   function meilleurePaire(e, ids, ecartMax, revanches, finDeTournoi) {
     const liste = ids.slice().sort(e.ordre);
     let possible = null;
-    if (finDeTournoi) {
+    if (finDeTournoi && !e.libre) {
       const manque = (z) => Math.max(0, e.R - e.n(z));
       const inc = e.actives.filter((z) => manque(z) > 0);
       const dispo = new Map(inc.map((z) => [z, inc.filter((w) => w !== z && !e.rejoue(z, w)).length]));
@@ -601,7 +622,7 @@
         const y = liste[j];
         const ecart = Math.abs(e.v(x) - e.v(y));
         if (ecart > ecartMax || (!revanches && e.rejoue(x, y))) continue;
-        const c = [ecart, e.rejoue(x, y) ? 1 : 0, i, j];
+        const c = [ecart, e.rejoue(x, y) ? 1 : 0, e.fois(x, y), i, j];
         if (cle && comparer(c, cle) >= 0) continue;
         if (possible && !possible(x, y)) continue;
         meilleure = [x, y];
@@ -703,7 +724,7 @@
     if (incompletes.length === 1 && libres().length === 1) {
       const x = incompletes[0];
       const y = e.actives.filter((z) => z !== x && !e.occupe.has(z) && estArrivee(t, z))
-        .sort((p, q) => Number(e.rejoue(x, p)) - Number(e.rejoue(x, q)) || Math.abs(e.v(x) - e.v(p)) - Math.abs(e.v(x) - e.v(q)) || e.ordre(p, q))[0];
+        .sort((p, q) => Number(e.rejoue(x, p)) - Number(e.rejoue(x, q)) || e.fois(x, p) - e.fois(x, q) || Math.abs(e.v(x) - e.v(p)) - Math.abs(e.v(x) - e.v(q)) || e.ordre(p, q))[0];
       if (y) creer([x, y]);
     }
     return crees;
@@ -795,7 +816,10 @@
           if (unMatchDePlus(taille, c.k) && r.cat[c.cle]) r.cat[c.cle].max = Math.max(Number(r.cat[c.cle].max) || 0, c.k + 1);
           const nb = new Map();
           t.matchs.forEach((m) => { if (m.categorie === c.cle && m.phase !== 'finale') [m.a, m.b].forEach((x) => nb.set(x, (nb.get(x) || 0) + 1)); });
-          choisis = adversaires.slice().sort((x, y) => (nb.get(x.id) || 0) - (nb.get(y.id) || 0)).slice(0, c.k);
+          const tries = adversaires.slice().sort((x, y) => (nb.get(x.id) || 0) - (nb.get(y.id) || 0));
+          // Revanches permises : au-delà d'un match contre chacune, la liste recommence.
+          const combien = revanchesPermises(r) ? c.k : Math.min(c.k, tries.length);
+          choisis = tries.length ? Array.from({ length: combien }, (_, i) => tries[i % tries.length]) : [];
         }
         choisis.forEach((x) => {
           const m = { id: 'm' + uid(6), numero: null, ordre: ++ordre, a: e.id, b: x.id, statut: 'attente', terrain: null, debut: null, fin: null, sets: [], categorie: c.cle };
@@ -966,9 +990,42 @@
     return t.matchs.filter((m) => m.statut === 'attente').sort(parOrdre);
   }
 
-  // Terrains fermés pour un moment (filet cassé, salle partagée…) : plus aucun match n'y est appelé.
+  // Terrains fermés pour un moment (filet cassé, salle partagée…) ou gardés pour l'échauffement
+  // (t.echauffement) : plus aucun match n'y est appelé. terrainsFermes rend les deux.
+  const listeTerrains = (t, champ) => Array.from(new Set(enTableau(t[champ]).map(Number)))
+    .filter((n) => n >= 1 && n <= t.reglages.terrains).sort((a, b) => a - b);
   function terrainsFermes(t) {
-    return enTableau(t.fermes).map(Number).filter((n) => n >= 1 && n <= t.reglages.terrains);
+    return Array.from(new Set(listeTerrains(t, 'fermes').concat(listeTerrains(t, 'echauffement')))).sort((a, b) => a - b);
+  }
+  function terrainsEchauffement(t) {
+    return listeTerrains(t, 'echauffement');
+  }
+  function terrainEchauffement(t, n) {
+    return terrainsEchauffement(t).includes(Number(n));
+  }
+  // Range les listes de terrains (numéros valides, listes vides retirées).
+  function rangerTerrains(t) {
+    ['fermes', 'echauffement'].forEach((champ) => {
+      const liste = listeTerrains(t, champ);
+      if (liste.length) t[champ] = liste;
+      else delete t[champ];
+    });
+  }
+  // Terrain gardé pour l'échauffement des équipes qui jouent bientôt.
+  function echaufferTerrain(t, n) {
+    t.fermes = listeTerrains(t, 'fermes').filter((x) => x !== Number(n));
+    t.echauffement = listeTerrains(t, 'echauffement').filter((x) => x !== Number(n)).concat([Number(n)]);
+    rangerTerrains(t);
+  }
+  // Équipes invitées à s'échauffer : celles des prochains matchs appelés qui ne jouent pas en ce moment.
+  function equipesEchauffement(t, combien) {
+    if (!terrainsEchauffement(t).length) return [];
+    const surTerrain = new Set(matchsEnCours(t).flatMap((m) => [m.a, m.b]));
+    const res = [];
+    for (const m of prochains(t).slice(0, combien || 2)) {
+      [m.a, m.b].forEach((x) => { if (!surTerrain.has(x) && !res.includes(x)) res.push(x); });
+    }
+    return res;
   }
 
   function terrainFerme(t, n) {
@@ -980,14 +1037,15 @@
   }
 
   function fermerTerrain(t, n) {
-    const liste = terrainsFermes(t).filter((x) => x !== Number(n));
-    liste.push(Number(n));
-    t.fermes = liste.sort((a, b) => a - b);
+    t.echauffement = listeTerrains(t, 'echauffement').filter((x) => x !== Number(n));
+    t.fermes = listeTerrains(t, 'fermes').filter((x) => x !== Number(n)).concat([Number(n)]);
+    rangerTerrains(t);
   }
 
   function ouvrirTerrain(t, n) {
-    t.fermes = terrainsFermes(t).filter((x) => x !== Number(n));
-    if (!t.fermes.length) delete t.fermes;
+    t.fermes = listeTerrains(t, 'fermes').filter((x) => x !== Number(n));
+    t.echauffement = listeTerrains(t, 'echauffement').filter((x) => x !== Number(n));
+    rangerTerrains(t);
   }
 
   function terrainsLibres(t) {
@@ -2435,9 +2493,7 @@
       if (m.victoires) x.victoires = enTableau(m.victoires).map(Number);
       return x;
     });
-    const fermes = enTableau(t.fermes).map(Number).filter((n) => n >= 1 && n <= t.reglages.terrains);
-    if (fermes.length) t.fermes = fermes;
-    else delete t.fermes;
+    rangerTerrains(t);
     if (t.finale && t.finale.taille) {
       const brut = t.finale.places || {};
       t.finale = { taille: Number(t.finale.taille), places: Array.from({ length: Number(t.finale.taille) }, (_, i) => brut[i] || '') };
@@ -2479,7 +2535,7 @@
       der.push(n + ' équipes. Chaque équipe joue ' + R + ' ' + (R > 1 ? c.pluriel : c.nom.toLowerCase()) + '.');
       der.push('Les gagnants jouent contre les gagnants : dès qu’une équipe est libre, elle rencontre une équipe libre qui a '
         + (ecart ? 'le même nombre de victoires ou ' + (ecart === 1 ? 'une victoire' : ecart + ' victoires') + ' d’écart au plus' : 'le même nombre de victoires')
-        + ', et qu’elle n’a pas encore jouée.');
+        + (revanchesPermises(r) ? ', en évitant de rejouer une équipe déjà rencontrée tant qu’il reste des adversaires pas encore joués.' : ', et qu’elle n’a pas encore jouée.'));
       der.push(r.pointage ? 'Au départ, les équipes arrivées jouent entre elles, dans l’ordre d’arrivée.' : 'Au départ, les équipes se rencontrent dans l’ordre de la liste.');
       der.push('Si aucune équipe ne convient, l’organisation peut lancer un match quand même.');
       if ((n * R) % 2 === 1) der.push('Comme le compte de matchs est impair, une équipe joue un match de plus à la fin.');
@@ -2763,9 +2819,9 @@
     uid, esc, entier,
     nouveauTournoi, ajusterEquipes, equipe, lireListeEquipes, nomEquipe, statut, texteFormat,
     estSuisse, apparierSuisse, apresPointage, ajouterEquipe, supprimerMatch, appelerTable, finAppelTable, appelsTable, equipesSansAdversaire, matchPrevuEntre, infosMatchImpose, imposerMatch, paireForcee, forcerMatchSuisse, matchsSuisseRestants, matchsSuisseAVenir, texteEcartSuisse, suisseFini, nbMatchsPrevus,
-    verifierFormat, paires, ordonner, genererMatchs,
+    verifierFormat, paires, revanchesPermises, MAX_MATCHS_REVANCHES, ordonner, genererMatchs,
     paiementActif, marquerPaye, annulerPaiement, bilanPaiements, texteEuros,
-    matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
+    matchsEnCours, matchsEnAttente, equipesReservees, bloqueParPriorite, matchsAppelables, matchsEnAttenteArrivee, pointageActif, estArrivee, matchPointe, equipesAttendues, pointer, annulerPointage, pointerEquipesVenues, terrainsLibres, terrainsFermes, terrainFerme, terrainsEchauffement, terrainEchauffement, echaufferTerrain, equipesEchauffement, rangerTerrains, nbTerrainsOuverts, fermerTerrain, ouvrirTerrain, remplirTerrains, lancer, demarre, prochains, reporter, appelAutoActif,
     numero, numeroActuel, attenteRepos,
     planifier, dureeMatch, dureeReglee, dureeSelonFormat, finEstimee, dureeEstimee, heureDuJour, texteHeure, lireHeure, heureFinSalle, depassementSalle, solutionsHoraires, prioriser,
     resultat, texteScore, verifierSet, verifierScore, enregistrerScore,

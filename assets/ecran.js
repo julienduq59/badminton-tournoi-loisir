@@ -250,6 +250,11 @@
         const tete = '<div class="e-terrain-tete"><div class="e-terrain-num"><small>Terrain</small>' + num + '</div>'
           + (m ? '<div class="e-terrain-match">Match ' + BT.numero(t, m) + '</div>' : '') + '</div>';
         if (!m) {
+          if (BT.terrainEchauffement(t, num)) {
+            const qui = BT.equipesEchauffement(t);
+            return '<article class="e-terrain e-terrain--echauffement">' + tete + '<div class="e-court e-court--libre"><div class="e-court-libre"><span>Échauffement'
+              + (qui.length ? '<small>' + qui.map((x) => esc(BT.nomEquipe(t, x))).join(', ') + '</small>' : '') + '</span></div></div></article>';
+          }
           return '<article class="e-terrain' + (BT.terrainFerme(t, num) ? ' e-terrain--ferme' : '') + '">' + tete + '<div class="e-court e-court--libre"><div class="e-court-libre">'
             + (BT.terrainFerme(t, num) ? 'Fermé' : st === 'pret' ? 'Bientôt' : BT.attenteRepos(t) > 0 && BT.appelAutoActif(t) ? 'Repos, reprise dans ' + Math.max(1, Math.ceil(BT.attenteRepos(t) / 60000)) + ' min' : 'Libre') + '</div></div></article>';
         }

@@ -397,11 +397,14 @@
     return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '');
   }
 
+  // Matchs par équipe au plus : un par adversaire, ou plus avec les revanches.
+  const limiteMatchs = (r, n) => (BT.revanchesPermises(r) ? BT.MAX_MATCHS_REVANCHES : Math.max(1, n - 1));
+
   // Gagnants contre gagnants, tous les matchs joués : continuer avec un match de plus par équipe.
   function boutonMatchEnPlus() {
     if (!BT.estSuisse(t) || t.finale) return '';
     const R = Number(t.reglages.matchsSuisse) || 1;
-    if (R >= t.equipes.filter((e) => !e.abandon).length - 1) return '';
+    if (R >= limiteMatchs(t.reglages, t.equipes.filter((e) => !e.abandon).length)) return '';
     const actuelle = t.reglages.categorieSuisse || 'double';
     return '<span class="match-en-plus"><label for="match-en-plus-cat">Type</label><select id="match-en-plus-cat">'
       + BT.CATEGORIES.map((c) => '<option value="' + c.cle + '"' + (c.cle === actuelle ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('')
@@ -525,9 +528,18 @@
         + '<div class="court-cote">' + nomComplet(m.b) + '</div></div>'
         + (BT.estSuisse(t) && m.phase !== 'finale' && BT.etiquetteMatch(t, m) ? '<div class="terrain-niveau">' + esc(BT.etiquetteMatch(t, m)) + '</div>' : '')
         + '<div class="terrain-depuis">Commencé à ' + BT.heure(m.debut) + ', ' + chronoHtml(m.debut, BT.formatMatch(t, m).dureeLimite) + '</div>'
-        + (BT.terrainFerme(t, n) ? '<div class="terrain-ferme-info">Terrain fermé après ce match</div>' : '')
+        + (BT.terrainEchauffement(t, n) ? '<div class="terrain-ferme-info">Échauffement après ce match</div>'
+          : BT.terrainFerme(t, n) ? '<div class="terrain-ferme-info">Terrain fermé après ce match</div>' : '')
         + recu
         + '<div class="terrain-pied">' + pied + '</div></article>';
+    }
+    if (BT.terrainEchauffement(t, n)) {
+      const qui = BT.equipesEchauffement(t);
+      return '<article class="terrain terrain--echauffement">'
+        + '<div class="terrain-tete"><span>Terrain ' + n + '</span><span class="num-match">Échauffement</span></div>'
+        + '<div class="court court--libre"><div class="court-libre-texte">Terrain d’échauffement'
+        + (qui.length ? '<small>Pour ' + qui.map((x) => esc(BT.nomEquipe(t, x))).join(', ') + '</small>' : '') + '</div><div class="court-filet"></div></div>'
+        + '<div class="terrain-pied"><button type="button" class="bouton" data-action="ouvrir-terrain" data-terrain="' + n + '">Remettre pour les matchs</button></div></article>';
     }
     if (BT.terrainFerme(t, n)) {
       return '<article class="terrain terrain--ferme">'
@@ -552,6 +564,7 @@
       ? '<button type="button" class="bouton" data-action="appeler" data-terrain="' + n + '">Appeler le match suivant</button>'
       : '';
     if (!bouton && suisseEnAttente && paireSuisse && st === 'en_cours' && n <= t.reglages.terrains) bouton = boutonForcer(n, true);
+    if (n <= t.reglages.terrains) bouton += '<button type="button" class="bouton discret" data-action="echauffement" data-terrain="' + n + '">Garder pour l’échauffement</button>';
     return '<article class="terrain">'
       + '<div class="terrain-tete"><span>Terrain ' + n + '</span></div>'
       + '<div class="court court--libre"><div class="court-libre-texte">' + texte + '</div><div class="court-filet"></div></div>'
@@ -713,7 +726,7 @@
     } else {
       h += '<div class="titre-actions"><h2>Sur les terrains</h2>'
         + '<div class="terrains-ouverts"><span>Terrains ouverts</span><div class="filtres" role="group" aria-label="Ouvrir ou fermer un terrain">'
-        + Array.from({ length: t.reglages.terrains }, (_, i) => i + 1).map((n) => '<button type="button" data-action="basculer-terrain" data-terrain="' + n + '" aria-pressed="' + !BT.terrainFerme(t, n) + '" title="' + (BT.terrainFerme(t, n) ? 'Rouvrir' : 'Fermer') + ' le terrain ' + n + '">' + n + '</button>').join('')
+        + Array.from({ length: t.reglages.terrains }, (_, i) => i + 1).map((n) => '<button type="button" data-action="basculer-terrain" data-terrain="' + n + '" aria-pressed="' + !BT.terrainFerme(t, n) + '" title="' + (BT.terrainEchauffement(t, n) ? 'Remettre pour les matchs' : BT.terrainFerme(t, n) ? 'Rouvrir' : 'Fermer') + ' le terrain ' + n + '"' + (BT.terrainEchauffement(t, n) ? ' class="filtre-echauffement"' : '') + '>' + n + '</button>').join('')
         + '</div></div></div>'
         + '<div class="grille-terrains">'
         + numerosTerrains().map((n) => carteTerrain(n, BT.matchsEnCours(t).find((m) => m.terrain === n), st, appelPossible, attendArrivee, attendPriorite, seulementReportes)).join('')
@@ -1226,6 +1239,8 @@
       + '</div>'
       + '<p class="note r-note">Le site prévoit le minimum pour chaque équipe. Avec un nombre impair d’équipes, une équipe joue un match de plus, sans dépasser le maximum.</p>'
       + '</div>'
+      + caseHtml('r-revanches', r.revanches, 'Une équipe peut rencontrer plusieurs fois la même (utile avec peu d’équipes)')
+      + '<p class="note r-note" id="r-revanches-aide" hidden></p>'
       + '<p class="erreur-champ" id="r-matchs-erreur" hidden></p>'
       + '</section>'
       // Format des matchs
@@ -1315,7 +1330,7 @@
         + '<div class="actions"><button type="button" class="bouton principal petit" data-action="coller-remplir">Remplir les équipes</button>'
         + '<button type="button" class="bouton petit" data-action="coller-fermer">Annuler</button></div>'
         + '<span class="erreur-champ" id="r-coller-erreur" role="alert" hidden></span></div>')
-      + '<p class="note">Le nom des joueurs est facultatif, il s’affiche sur les terrains et sur la page de l’équipe. Changer un nom ne touche pas aux matchs.'
+      + '<p class="note">Le nom des joueurs est facultatif, il s’affiche sur les terrains et sur la page de l’équipe. Tu peux corriger un nom à tout moment, même pendant le tournoi : change-le ici puis enregistre, les matchs et les scores sont gardés.'
       + (t.matchs.length ? ' Si une équipe part avant la fin, « Abandon » lui fait perdre ses matchs restants par forfait.' : '') + '</p>'
       + '<span class="erreur-champ" id="r-equipes-erreur" hidden></span>'
       + '<div class="liste-equipes" id="r-liste-equipes"></div>'
@@ -1470,7 +1485,14 @@
     // Gagnants contre gagnants : matchs créés au fil des résultats
     $('#r-suisse').hidden = !suisse;
     $('#r-classique').hidden = suisse;
-    $('#r-suisse-matchs').max = Math.max(1, n - 1);
+    $('#r-suisse-matchs').max = limiteMatchs(r, n);
+    const aideRevanches = $('#r-revanches-aide');
+    aideRevanches.hidden = !r.revanches;
+    aideRevanches.textContent = r.revanches
+      ? (suisse
+        ? 'Une équipe ne rejoue une équipe déjà rencontrée que si c’est nécessaire, ou quand elle a déjà rencontré toutes les autres.'
+        : 'Au-delà d’un match contre chacune, les adversaires reviennent. Par exemple, avec ' + n + ' équipes, ' + (2 * (n - 1)) + ' matchs par équipe font rencontrer chaque adversaire deux fois.')
+      : '';
     const ecart = Number(r.ecartSuisse) || 0;
     const uniteEcart = $('#r-suisse-ecart') && $('#r-suisse-ecart').nextElementSibling;
     if (uniteEcart) uniteEcart.textContent = ecart > 1 ? 'victoires' : 'victoire';
@@ -1491,8 +1513,8 @@
       $('#r-cat-' + c.cle + '-tous-texte').textContent = poules ? 'Contre toute sa poule' : 'Contre toutes les autres';
       champ.disabled = x.tous;
       champMax.disabled = x.tous;
-      champ.max = Math.max(1, n - 1);
-      champMax.max = Math.max(1, n - 1);
+      champ.max = limiteMatchs(r, n);
+      champMax.max = limiteMatchs(r, n);
       if (x.tous && !poules) { champ.value = n - 1; champMax.value = n - 1; x.k = n - 1; x.max = n - 1; }
       else if (!x.tous && !b.maxManuel[c.cle]) {
         // Le maximum suit le minimum, avec le match en plus si le nombre d'équipes est impair.
@@ -1648,6 +1670,7 @@
       case 'r-mixte-double': r.mixteEgalDouble = cible.checked; break;
       case 'r-simples-separes': r.simplesSepares = cible.checked; break;
       case 'r-doubles-separes': r.doublesSepares = cible.checked; break;
+      case 'r-revanches': r.revanches = cible.checked; break;
       case 'r-finale-cat': r.finaleCategorie = v; break;
       case 'r-format': r.format = v === 'poules' || v === 'suisse' ? v : 'championnat'; break;
       case 'r-suisse-matchs': { const k = BT.entier(v, 1, 63, null); if (k) r.matchsSuisse = k; break; }
@@ -1789,7 +1812,7 @@
       tt.nom = nouveauNom;
       tt.reglages = nouveauxReglages;
       if (BT.pointageActif(tt) && !pointageAvant) BT.pointerEquipesVenues(tt);
-      if (tt.fermes) { tt.fermes = BT.terrainsFermes(tt); if (!tt.fermes.length) delete tt.fermes; }
+      BT.rangerTerrains(tt);
       tt.equipes = nouvellesEquipes(tt, recreer);
       if (recreer) BT.genererMatchs(tt);
       else {
@@ -2193,7 +2216,7 @@
         agir((tt) => {
           if (!BT.estSuisse(tt) || tt.finale) return false;
           const R = (Number(tt.reglages.matchsSuisse) || 1) + 1;
-          if (R > tt.equipes.filter((e) => !e.abandon).length - 1) return false;
+          if (R > limiteMatchs(tt.reglages, tt.equipes.filter((e) => !e.abandon).length)) return false;
           tt.reglages.matchsSuisse = R;
           // Type des prochains matchs ; les matchs déjà créés gardent le leur.
           if (choix && BT.CATEGORIES.some((c) => c.cle === choix)) tt.reglages.categorieSuisse = choix;
@@ -2464,6 +2487,11 @@
         window.print();
         $('#regles').classList.remove('imprimer');
         break;
+      case 'echauffement': {
+        const n = Number(el.dataset.terrain);
+        agir((tt) => { BT.echaufferTerrain(tt, n); return true; });
+        break;
+      }
       case 'basculer-terrain':
       case 'ouvrir-terrain': {
         const n = Number(el.dataset.terrain);

@@ -1397,6 +1397,14 @@ details > summary.bouton::-webkit-details-marker { display: none; }
 .terrain--ferme .court--libre { background: repeating-linear-gradient(135deg, #eef0ef 0 10px, #e3e7e5 10px 20px); }
 .terrain-ferme-info { margin: 0 14px 8px; padding: 4px 10px; border-radius: 999px; background: var(--rouge-clair); color: var(--rouge); font-size: .82rem; font-weight: 700; justify-self: start; width: fit-content; }
 .e-terrain--ferme { opacity: .55; }
+/* Terrain gardé pour l'échauffement */
+.terrains-ouverts .filtres button.filtre-echauffement { text-decoration: none; background: #fff4cc; border-color: #e0b400; color: #5c4500; }
+.terrain--echauffement .court--libre { background: #fff8dc; box-shadow: 0 0 0 3px #fff8dc; border-color: #e8cf6a; color: #5c4500; }
+.terrain--echauffement .court--libre::before, .terrain--echauffement .court--libre::after, .terrain--echauffement .court--libre .court-filet { border-color: #e8cf6a; }
+.court-libre-texte small { display: block; margin-top: 4px; font-weight: 500; font-size: .85rem; }
+.e-terrain--echauffement .e-court--libre { background: #f4c430; border-color: #fff3c4; }
+.e-terrain--echauffement .e-court-libre { color: #3a2c00; text-align: center; }
+.e-court-libre small { display: block; margin-top: .3em; font-size: .55em; font-weight: 600; line-height: 1.25; }
 .acces-mdp { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--bord); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .acces-mdp label { font-weight: 650; }
 #form-mdp { margin-top: 4px; display: grid; gap: 10px; }
